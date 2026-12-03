@@ -109,8 +109,10 @@ def footage_silent(segs: list[dict]) -> bool:
             continue
         r = run(["ffmpeg", "-nostats", "-ss", f"{s['start']:.3f}", "-t", f"{s['dur']:.3f}", "-i", s["file"],
                  "-vn", "-af", "volumedetect", "-f", "null", "-"], check=False)
-        m = re.search(r"mean_volume: (\S+) dB", r.stderr or "")
-        if m and float(m.group(1)) > -60:
+        mean = re.search(r"mean_volume: (\S+) dB", r.stderr or "")
+        peak = re.search(r"max_volume: (\S+) dB", r.stderr or "")
+        # a mic's noise floor is not sound: loudnorm would turn it into loud hiss
+        if mean and peak and float(mean.group(1)) > -50 and float(peak.group(1)) > -35:
             return False
     return True
 
@@ -123,7 +125,7 @@ def bed_wav(path: Path, duration: float, seed: str):
     rnd = random.Random(seed)
     beat = 60 / 72
     bar = beat * 4
-    roots = (110.0, 87.31)                                    # A and F, two bars each
+    roots = (220.0, 174.61)                                   # A and F, two bars each (phone speakers lose anything lower)
     notes = (440.0, 523.25, 587.33, 659.25, 783.99, 880.0)    # A minor pentatonic
     hits = [[(b * bar + beat * rnd.choice((0, 1, 1.5, 2, 2.5, 3)), rnd.choice(notes))
              for _ in range(rnd.choice((1, 1, 2)))] for b in range(4)]
@@ -138,7 +140,7 @@ def bed_wav(path: Path, duration: float, seed: str):
             for k in range(4):
                 snd.thud(t + k * beat, 0.30 if k % 2 == 0 else 0.16)
             for at, f in hits[b]:
-                snd.tone(t0 + at, f, 1.4, 0.07)
+                snd.tone(t0 + at, f, 1.4, 0.12)
         t0 += 4 * bar
     a = snd.render(duration + 0.5)
     n = len(a)
@@ -180,7 +182,7 @@ def build(work: Path, clip: dict, campaign: dict, captions: bool):
     # overlay: hook + captions + logo
     note = clean(campaign.get("disclosure") or "") or None
     try:
-        vf, spots = layout(clip, sw, sh, note=bool(note))
+        vf, spots = layout(clip, sw, sh, note=note)
     except ValueError as e:
         die(str(e))
     hook = clean(clip.get("hook") or "") or None

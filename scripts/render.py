@@ -33,7 +33,10 @@ from common import ROOT, find_font
 
 W, H = 1080, 1920
 APP_BOTTOM = 430      # TikTok's and Instagram's caption and buttons cover about this much at the bottom
-CARD_MAX_W = 840      # the card stays clear of the buttons down the right edge
+CARD_MAX_W = 760      # centred, so the card ends at x=920: clear of the buttons down the right edge
+NOTE_SIZE = 38        # the paid-partnership pill's text
+NOTE_GAP = 14         # between the hook box and the pill
+NOTE_TOP = int(H * 0.12) - 32   # the pill's top on a clip with no hook
 CARD_BG = (16, 18, 24)
 TIKTOK_SANS = ROOT / "assets" / "fonts" / "TikTokSans.ttf"
 EMOJI_FONTS = [
@@ -64,9 +67,9 @@ def spots(clip: dict, hook_y: int, cap_y: int) -> dict:
     return {"hook_y": hook_y, "cap_y": cap_y}
 
 
-def layout(clip: dict, sw: int, sh: int, note: bool = True) -> tuple[str, dict]:
+def layout(clip: dict, sw: int, sh: int, note: str | None = None) -> tuple[str, dict]:
     """ffmpeg filter from [vin] to [vl], plus where the text goes.
-    note: whether a paid-partnership line will show (the card layout leaves room for it)."""
+    note: the paid-partnership line, when one will show (the card layout leaves room for it)."""
     kind = clip.get("layout", "fit")
     zoom = float(clip.get("zoom", 1.0))
 
@@ -84,17 +87,18 @@ def layout(clip: dict, sw: int, sh: int, note: bool = True) -> tuple[str, dict]:
         sp = spots(clip, int(H * 0.13), 0)
         # the card starts under the hook and the paid-partnership pill, and ends above the apps' buttons
         hook = clean(clip.get("hook") or "")
+        note_h = note_height(note) if note else 0
         if hook:
             block = TextBlock(tiktok_font(58, "SemiBold"), Emoji())
-            top = tiktok_box(Image.new("RGBA", (W, H)), block, hook, sp["hook_y"]) + (46 + 34 if note else 0)
+            top = tiktok_box(Image.new("RGBA", (W, H)), block, hook, sp["hook_y"]) + (NOTE_GAP + note_h if note_h else 0)
         else:
-            top = int(H * 0.12) + 34 if note else 120
+            top = NOTE_TOP + note_h if note_h else 120
         top += 36
         bottom = H - APP_BOTTOM
         k = min(CARD_MAX_W / cw, (bottom - top) / ch)
         w, h = even(cw * k), even(ch * k)
         x0, y0 = (W - w) // 2, top + (bottom - top - h) // 2
-        bg = "0x%02x%02x%02x" % CARD_BG
+        bg = "0x" + "".join(f"{c:02x}" for c in CARD_BG)
         f = (f"[vin]split=2[b0][f0];"
              f"[b0]scale=108:192,drawbox=x=0:y=0:w=iw:h=ih:color={bg}:t=fill,scale={W}:{H},setsar=1[bg];"
              f"[f0]crop={cw}:{ch}:{cx}:{cy},scale={w}:{h}:flags=lanczos,setsar=1[fg];"
@@ -330,9 +334,17 @@ def outline_text(img: Image.Image, block: TextBlock, text: str, center_y: int, m
                         stroke=max(3, block.size // 14), stroke_fill=(0, 0, 0, 255))
 
 
-def note_pill(img: Image.Image, block: TextBlock, text: str, center_y: int, max_w: int = 860):
+def note_height(text: str, max_w: int = 860) -> int:
+    """How tall the paid-partnership pill comes out (one line, or two for a long one)."""
+    block = TextBlock(tiktok_font(NOTE_SIZE, "SemiBold"), Emoji())
+    lines = len(block.wrap(text, max_w)[:2])
+    return round(NOTE_SIZE * 1.25) * lines + 2 * round(NOTE_SIZE * 0.22) if lines else 0
+
+
+def note_pill(img: Image.Image, block: TextBlock, text: str, top: int, max_w: int = 860):
     """Small white text on a dark, see-through rounded pill: reads on any footage.
-    Used for the paid-partnership line, which is a legal disclosure."""
+    Used for the paid-partnership line, which is a legal disclosure. It hangs from its top,
+    so a second line grows downward and never into the hook above it."""
     lines = block.wrap(text, max_w)[:2]
     if not lines:
         return
@@ -340,7 +352,6 @@ def note_pill(img: Image.Image, block: TextBlock, text: str, center_y: int, max_
     pad_x, pad_y = round(block.size * 0.55), round(block.size * 0.22)
     widths = [block.width(l) for l in lines]
     bw, bh = max(widths) + 2 * pad_x, line_h * len(lines) + 2 * pad_y
-    top = center_y - bh / 2
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     ImageDraw.Draw(layer).rounded_rectangle(((W - bw) / 2, top, (W + bw) / 2, top + bh),
                                             radius=min(bh / 2, block.size * 0.8), fill=(0, 0, 0, 175))
@@ -366,8 +377,8 @@ class Painter:
         emoji = Emoji()
         self.hook = TextBlock(tiktok_font(58, "SemiBold"), emoji)
         self.cap = TextBlock(tiktok_font(66, "Bold"), emoji)
-        self.note = TextBlock(tiktok_font(38, "SemiBold"), emoji)
-        self.note_y = int(H * 0.12)  # where the paid-partnership line sits on a clip with no hook
+        self.note = TextBlock(tiktok_font(NOTE_SIZE, "SemiBold"), emoji)
+        self.note_top = NOTE_TOP  # where the paid-partnership line sits on a clip with no hook
         self.spots = spots
         self.matte = card_matte(spots["card"]) if spots.get("card") else None
         self.logo = None
@@ -384,9 +395,9 @@ class Painter:
         if caption:
             outline_text(img, self.cap, caption, self.spots["cap_y"])
         if hook:
-            self.note_y = tiktok_box(img, self.hook, hook, self.spots["hook_y"]) + 46
+            self.note_top = tiktok_box(img, self.hook, hook, self.spots["hook_y"]) + NOTE_GAP
         if note:  # the paid-partnership line: small, right under the hook, and it stays put when the hook goes
-            note_pill(img, self.note, note, self.note_y)
+            note_pill(img, self.note, note, self.note_top)
         if self.logo:
             lg, corner = self.logo
             m = 48
