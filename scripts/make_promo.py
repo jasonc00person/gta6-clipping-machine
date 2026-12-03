@@ -21,14 +21,14 @@ work/<campaign>/promo.json:
 {
   "clips": [
     {
-      "name": "dentist-never-forgets",
+      "name": "library-book",
       "caption": "...", "title": "...",              # the post caption and the YouTube title
       "accent": "#ff6a3d",                           # the highlight colour
       "tempo": 1.1,                                  # speed up a slow voice (1 = as recorded)
       "lines": [                                      # the voiceover, one sound file per line
-        {"say": "Your dentist has never let you forget a cleaning.",
-         "show": "Your dentist has *never* let you forget a cleaning.", "title": true},
-        {"say": "A text the week before."}            # "show" defaults to "say"; "" hides the caption
+        {"say": "You return a library book on time.",
+         "show": "You return a library book *on time*.", "title": true},
+        {"say": "Because it costs ten cents a day."}            # "show" defaults to "say"; "" hides the caption
       ],
       "shots": [
         {"lines": [0, 0],                             # first and last line said during this shot
@@ -38,7 +38,7 @@ work/<campaign>/promo.json:
          "actors": [{"look": {"top": "#f2b233", "hairStyle": "bun"}, "at": [0, 0, 0], "ry": 14, "pose": "recline"}],
          "ui": [{"type": "notif", "line": 1, "title": "...", "body": "..."},       # starts with line 1
                 {"type": "stamp", "at": 1.6, "text": "BURIED", "x": 300, "y": 700},  # 1.6 s into the shot
-                {"type": "phone", "src": "schedule-mgmt", "clip": [0, 1.6], "crop": 95, "h": 700}]}
+                {"type": "phone", "src": "app-demo", "clip": [0, 1.6], "crop": 95, "h": 700}]}
       ]
     }
   ]
@@ -55,6 +55,7 @@ import argparse
 import http.server
 import math
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -79,7 +80,7 @@ def decode(path: Path, tempo: float) -> np.ndarray:
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-af", f"atempo={tempo}", "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
                          capture_output=True, check=True).stdout
     x = np.frombuffer(raw, np.float32)
-    if not len(x):
+    if not len(x) or np.abs(x).max() < 1e-4:
         die(f"{path} has no sound in it")
     loud = np.flatnonzero(np.abs(x) > 0.012 * max(1e-6, float(np.abs(x).max())))
     a, b = max(0, loud[0] - int(0.02 * SR)), min(len(x), loud[-1] + int(0.06 * SR))
@@ -93,7 +94,7 @@ def voices(folder: Path, n: int, tempo: float) -> list[np.ndarray]:
         found = [p for e in VOICE_EXT if (p := folder / f"{i:02d}{e}").exists()]
         if not found:
             die(f"no voiceover for line {i}: put {i:02d}.mp3 (or .wav, .aiff, .m4a) in {folder}")
-        out.append(decode(found[0], tempo))
+        out.append(decode(max(found, key=lambda p: p.stat().st_mtime), tempo))   # the newest take wins
     return out
 
 
@@ -101,8 +102,8 @@ def timeline(clip: dict, durs: list[float], campaign: dict) -> tuple[dict, float
     """Turn lines + shots into what the page draws: shots and flat items, each with t0 and t1."""
     lines, shots = clip["lines"], clip["shots"]
     firsts = {s["lines"][0] for s in shots}
-    if min(firsts) != 0 or any(s["lines"][0] > s["lines"][1] for s in shots):
-        die(f"{clip['name']}: each shot needs \"lines\": [first, last], and the first shot starts at line 0")
+    if [i for s in shots for i in range(s["lines"][0], s["lines"][1] + 1)] != list(range(len(lines))):
+        die(f"{clip['name']}: the shots' \"lines\": [first, last] must cover every line once, in order")
     t, at = clip.get("lead", 0.15), []
     for i, d in enumerate(durs):
         if i in firsts and i:
@@ -126,7 +127,7 @@ def timeline(clip: dict, durs: list[float], campaign: dict) -> tuple[dict, float
             if lines[i].get("title"):
                 ui.append({"type": "title", "text": show, "t0": s["t0"], "t1": s["t1"], "read": durs[i]})
             elif show:
-                end = min(at[i + 1][0] - 0.05, s["t1"]) if i < b else s["t1"]
+                end = min(at[i + 1][0] - 0.06, s["t1"]) if i < b else s["t1"]
                 ui.append({"type": "cap", "text": show, "y": s.get("cap_y", 1262), "t0": max(s["t0"], at[i][0] - 0.06), "t1": end})
         for it in s.pop("ui", []):
             it = dict(it)
@@ -154,30 +155,34 @@ def footage(work: Path, plan: dict, tmp: Path):
 
 
 class Pages(http.server.SimpleHTTPRequestHandler):
+    """Serves the drawing kit, the fonts and this clip's frames, and nothing else in the project."""
     tmp: Path
+    extensions_map = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".jpg": "image/jpeg",
+                      ".ttf": "font/ttf", "": "application/octet-stream"}   # Windows can get .js wrong
 
     def log_message(self, *a):
         pass
 
     def translate_path(self, path):
         path = path.split("?")[0]
-        base, rest = (self.tmp, path[5:]) if path.startswith("/tmp/") else (ROOT, path.lstrip("/"))
-        full = (base / rest).resolve()
-        return str(full) if base.resolve() in full.parents else str(base / "nope")
+        for start, base in (("/tmp/", self.tmp), ("/promo/", ROOT / "promo"), ("/assets/fonts/", ROOT / "assets" / "fonts")):
+            full = (base / path[len(start):]).resolve()
+            if path.startswith(start) and base.resolve() in full.parents and full.is_file():
+                return str(full)
+        return str(self.tmp / "nope")
 
 
-def open_page(pw, url: str):
+def open_page(pw, url: str, errors: list[str]):
     args = ["--use-angle=metal", "--ignore-gpu-blocklist", "--enable-gpu"] if sys.platform == "darwin" else ["--ignore-gpu-blocklist"]
     try:
         browser = pw.chromium.launch(channel="chrome", headless=True, args=args)
     except Exception as e:
         die(f"could not start Google Chrome for drawing ({str(e).splitlines()[0]}). Install Chrome, then run this again.")
     page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
-    errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.goto(url)
-    return browser, page, errors
+    return page
 
 
 def soundtrack(plan: dict, voice: list[np.ndarray], total: float) -> np.ndarray:
@@ -239,66 +244,83 @@ def write_post(out_dir: Path, clip: dict, campaign: dict, duration: float):
     (out_dir / "post.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def draw(page, plan: dict, total: float, out: Path):
+    """Every frame of the video, without sound."""
+    # screenshots are full-range JPEGs; the apps expect limited-range bt709
+    color = "scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p"
+    ff = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-r", str(FPS), "-i", "-",
+                           "-vf", color, "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-color_range", "tv",
+                           "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", str(out)],
+                          stdin=subprocess.PIPE)
+    try:
+        for n in range(round(total * FPS)):
+            page.evaluate("t => window.draw(t)", n / FPS)
+            ff.stdin.write(page.screenshot(type="jpeg", quality=95))
+        ff.stdin.close()
+        if ff.wait():
+            die("no video came out of the frames")
+    finally:
+        if ff.poll() is None:
+            ff.kill()
+            ff.wait()
+
+
 def build(work: Path, clip: dict, campaign: dict, stills: list[float] | None):
     from playwright.sync_api import sync_playwright
 
     name = clip["name"]
     voice = voices(work / "promo" / name / "voice", len(clip["lines"]), clip.get("tempo", 1.0))
     plan, total = timeline(clip, [len(v) / SR for v in voice], campaign)
+    audio = soundtrack(plan, voice, total)
     out_dir = work / "clips" / name
     out_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
+    # everything unfinished stays in a temporary folder: an mp4 in clips/ means "ready to post"
+    with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         footage(work, plan, tmp)
+        silent, wav, new = tmp / "silent.mp4", tmp / "sound.wav", tmp / "new.mp4"
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), type("P", (Pages,), {"tmp": tmp}))
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        browser, page, errors = open_page(pw, f"http://127.0.0.1:{server.server_port}/promo/index.html")
+        errors: list[str] = []
         try:
-            page.evaluate("p => window.setup(p)", plan)
-            if stills is not None:
-                shots = out_dir / "stills"
-                shots.mkdir(exist_ok=True)
-                for t in stills or [(s["t0"] + s["t1"]) / 2 for s in plan["shots"]]:
-                    page.evaluate("t => window.draw(t)", t)
-                    page.screenshot(path=str(shots / f"{t:06.2f}.jpg"), type="jpeg", quality=90)
-                starts = ", ".join(f"{s['t0']:.2f}" for s in plan["shots"])
-                print(f"  {name}: {total:.1f}s, shots start at {starts}; stills in {shots}")
-                return
-            silent, new = out_dir / "_silent.mp4", out_dir / "_new.mp4"
-            ff = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-r", str(FPS), "-i", "-",
-                                   "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p", str(silent)],
-                                  stdin=subprocess.PIPE)
-            for n in range(round(total * FPS)):
-                page.evaluate("t => window.draw(t)", n / FPS)
-                ff.stdin.write(page.screenshot(type="jpeg", quality=95))
-            ff.stdin.close()
-            if ff.wait():
-                die(f"{name}: no video came out of the frames")
+            with sync_playwright() as pw:
+                page = open_page(pw, f"http://127.0.0.1:{server.server_port}/promo/index.html", errors)
+                page.evaluate("p => window.setup(p)", plan)
+                if stills is not None:
+                    shots = out_dir / "stills"
+                    shots.mkdir(exist_ok=True)
+                    for t in stills or [(s["t0"] + s["t1"]) / 2 for s in plan["shots"]]:
+                        page.evaluate("t => window.draw(t)", t)
+                        page.screenshot(path=str(shots / f"{t:06.2f}.jpg"), type="jpeg", quality=90)
+                    starts = ", ".join(f"{s['t0']:.2f}" for s in plan["shots"])
+                    print(f"  {name}: {total:.1f}s, shots start at {starts}; stills in {shots}")
+                    return None
+                draw(page, plan, total, silent)
         finally:
             if errors:
                 print(f"  {name}: the page reported: " + " | ".join(dict.fromkeys(errors)), file=sys.stderr)
-            browser.close()
             server.shutdown()
-    wav = out_dir / "_sound.wav"
-    with wave.open(str(wav), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes((soundtrack(plan, voice, total) * 0.9 * 32767).astype(np.int16).tobytes())
-    run(["ffmpeg", "-y", "-v", "error", "-i", silent, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-         "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000", "-c:a", "aac", "-b:a", "192k", "-t", f"{total:.3f}",
-         "-movflags", "+faststart", new])
-    silent.unlink()
-    wav.unlink()
-    got = probe(new)
-    if abs(got["duration"] - total) > 0.5 or not got["has_audio"]:
-        die(f"{name}: output looks wrong ({got['duration']:.1f}s vs {total:.1f}s, audio={got['has_audio']})")
-    final = out_dir / f"{name}.mp4"
-    new.replace(final)
-    times = [total * (i + 0.5) / 6 for i in range(6)]
-    contact_sheet(final, times, [f"{t:.1f}s" for t in times], out_dir / "preview.jpg")
-    grab(final, clip.get("cover_at", 1.0), out_dir / "cover.jpg", width=None)
-    write_post(out_dir, clip, campaign, total)
+            server.server_close()
+        with wave.open(str(wav), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(SR)
+            w.writeframes((audio * 0.9 * 32767).astype(np.int16).tobytes())
+        run(["ffmpeg", "-y", "-v", "error", "-i", silent, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000", "-c:a", "aac", "-b:a", "192k", "-t", f"{total:.3f}",
+             "-movflags", "+faststart", new])
+        got = probe(new)
+        if abs(got["duration"] - total) > 0.5 or not got["has_audio"]:
+            die(f"{name}: output looks wrong ({got['duration']:.1f}s vs {total:.1f}s, audio={got['has_audio']})")
+        times = [total * (i + 0.5) / 6 for i in range(6)]
+        contact_sheet(new, times, [f"{t:.1f}s" for t in times], out_dir / "preview.jpg")
+        grab(new, clip.get("cover_at", 1.0), out_dir / "cover.jpg", width=None)
+        write_post(out_dir, clip, campaign, total)
+        final = out_dir / f"{name}.mp4"
+        (out_dir / f"{name}.upload.mp4").unlink(missing_ok=True)   # it was made from the old render
+        part = out_dir / "_new.part"
+        shutil.move(new, part)
+        part.replace(final)
     return total
 
 
@@ -317,11 +339,24 @@ def main():
         die("promo.json: every clip needs a name made of letters, digits, dots and dashes")
     if a.only:
         clips = [c for c in clips if c["name"] == a.only] or die(f"no clip named '{a.only}' in promo.json")
+    if len({c["name"] for c in clips}) != len(clips):
+        die("clip names in promo.json must be unique")
+    failed = []
     for c in clips:
         started = time.time()
-        total = build(work, c, campaign, a.stills)
+        try:
+            total = build(work, c, campaign, a.stills)
+        except (Exception, SystemExit) as e:
+            print(f"  ✗ {c['name']}: {'see the error above' if isinstance(e, SystemExit) else f'{type(e).__name__}: {e}'}", file=sys.stderr)
+            failed.append(c["name"])
+            if a.stills is None:   # an older render of a plan that no longer draws must not stay in the posting queue
+                for old in (f"{c['name']}.mp4", f"{c['name']}.upload.mp4"):
+                    (work / "clips" / c["name"] / old).unlink(missing_ok=True)
+            continue
         if total:
             print(f"  ✓ clips/{c['name']}/{c['name']}.mp4  ({total:.1f}s, drawn in {time.time() - started:.0f}s)")
+    if failed:
+        die(f"{len(failed)} clip(s) did not draw: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

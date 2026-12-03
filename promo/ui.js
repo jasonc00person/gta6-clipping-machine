@@ -24,7 +24,9 @@ const place = (e, it) => {
 const KINDS = {
   title(root, it) {
     const e = el(root, 'title');
-    const words = it.text.split(/\s+/).map((w) => {
+    // "*two words*" becomes "*two* *words*", so each word can light up on its own
+    const text = it.text.replace(/\*([^*]+)\*/g, (_, m) => m.split(/\s+/).map((w) => `*${w}*`).join(' '));
+    const words = text.split(/\s+/).map((w) => {
       const s = document.createElement('span');
       s.innerHTML = mark(w) + ' ';
       e.appendChild(s);
@@ -96,7 +98,7 @@ const KINDS = {
       const shown = Math.min(n, Math.max(0, (lt - (it.wait || 0.3)) / (it.every || 0.16)));
       const f = Math.floor(shown), sm = f + ease((shown - f) / 0.6);
       list.style.transform = `translateY(${-(n - sm) * H}px)`;
-      em.textContent = `${(it.count0 || 1) + Math.round(shown / n * ((it.count1 || 41) - (it.count0 || 1)))} unread`;
+      em.textContent = `${(it.count0 || 1) + Math.round(shown / Math.max(1, n) * ((it.count1 || 41) - (it.count0 || 1)))} unread`;
     };
   },
   phone(root, it) {
@@ -122,8 +124,8 @@ const KINDS = {
     };
   },
   end(root, it) {
-    const e = el(root, 'end', `<div class="brand">${esc(it.brand)}</div><div class="l1">${esc(it.line1)}</div><div class="l2">${esc(it.line2)}</div>
-      <div class="btn">${esc(it.button)} <span>→</span></div><div class="sub">${esc(it.sub || '')}</div>`);
+    const e = el(root, 'end', `<div class="brand">${esc(it.brand)}</div><div class="l1">${esc(it.line1 || '')}</div><div class="l2">${esc(it.line2 || '')}</div>
+      <div class="btn">${esc(it.button || 'See how it works')} <span>→</span></div><div class="sub">${esc(it.sub || '')}</div>`);
     if (it.bg) e.style.background = it.bg;
     const p = ['brand', 'l1', 'l2', 'btn', 'sub'].map((c) => e.querySelector('.' + c));
     if (it.ink) { p[0].style.color = it.accent; p[1].style.color = it.ink; p[4].style.color = it.ink; }
