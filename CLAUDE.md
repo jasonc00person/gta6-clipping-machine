@@ -92,6 +92,9 @@ scheduled runs). All in `.claude/skills/`.
   banner when a video "is not eligible for recommendation in the For You feed". Game violence
   got two of three clips flagged that way on one page. A flagged video gets almost no views
   whatever the hook.
+- A new TikTok can sit in "Content under review", shown as "Only me" in TikTok Studio → Posts,
+  for its first few minutes. It turns public by itself and its link is already final: log the
+  post right away. A new Instagram reel shows 0 plays for about 20 minutes before the count moves.
 - TikTok's "Branded content" switch and Instagram's paid-partnership label both come with an
   agreement to accept. That's the user's call: without their yes, leave them off and rely on the
   on-screen line and `#ad` in the caption.
@@ -119,3 +122,5 @@ scheduled runs). All in `.claude/skills/`.
   viewers 12 seconds on average and got nearly all its views from For You; the worst lost them
   by second 2 and stopped at 85 views. A clip that opens on a logo, a title card or a slow
   establishing shot is dead on arrival: the first frame has to be the thing itself.
+- Two posts one minute apart on one platform: the second stayed at 0 views, on TikTok and on
+  Instagram alike, with no flag on it anywhere. That is where the 30-minute rule comes from.

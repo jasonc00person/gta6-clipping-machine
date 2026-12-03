@@ -96,7 +96,9 @@ every upload, so it looks the same once posted. Re-run it after rebuilding a cli
 ## 5. Submit on Content Rewards
 
 1. Campaign page → **Submit clip**. Recent posts from linked accounts show up as cards with
-   "N min left". Select cards, or paste a link.
+   "N min left". Select cards, or paste a link. Every recent post is in that list, the page's
+   own videos and other campaigns' clips included, and the newest one may already be ticked:
+   make sure only this campaign's clips are.
 2. Before ticking "I've read the requirements", check each post against `post.md`'s checklist
    (hashtag in the caption, right account, the campaign's rules). Flag anything that misses.
 3. "We couldn't read that from the platform… may be private": the post is still in review, or

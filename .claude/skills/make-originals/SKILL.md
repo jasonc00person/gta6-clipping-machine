@@ -23,6 +23,14 @@ Read `work/originals/plan.json`: every original made so far is in it. Don't repe
 pick a template the last two entries didn't use (a page of one template looks mass-produced, and
 YouTube says so in its monetization rules).
 
+If `work/originals/ideas.json` exists, start there. It is a bank of complete plan entries whose
+numbers were already checked against their sources, ranked best first. Take the best one with
+`"used": null` whose template the last two entries didn't use, do what its `note` says if it has
+one, copy it into `plan.json` without the bank's own fields (`rank`, `why`, `verified`, `facts`,
+`used`, `note`), set its `used` to today's date in the bank, and go to step 3. The bank's
+`template_notes` say what each template still draws badly. Under five unused ideas left: say so
+in the handoff.
+
 A good idea is a question with an answer most people get wrong, where the answer can be *shown*:
 how big, how many, how fast, how long, which one wins. The hook asks it in a few casual words; the
 last seconds answer it. If the page already has posts, lean toward what did best in the ledger.
