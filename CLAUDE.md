@@ -50,7 +50,7 @@ scheduled runs). All in `.claude/skills/`.
   caption: `disclosure` and `caption_lead` in `campaign.json` do both.
 - Hooks say only what the clip shows. No invented drama: briefs ban it and it gets clips rejected.
 - Look at every clip's `preview.jpg` before calling it done.
-- No bursts: at most 2 posts per platform per pass and 4 per platform per day.
+- No bursts: at most 4 posts per platform per day, never two on one platform inside 30 minutes.
 - Log every post the moment it's up (`log_post.py`), so the ledger is always true.
 - Long jobs (downloads, transcription, renders) go in the background with a one-line heads-up.
 
