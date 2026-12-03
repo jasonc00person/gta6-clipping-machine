@@ -108,14 +108,16 @@ def build() -> dict:
             recent[p["platform"]] = recent.get(p["platform"], 0) + 1
         if p["platform"] not in last or t > when(last[p["platform"]]):
             last[p["platform"]] = t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    def settled(p: dict) -> bool:
+        """Has a view count and is at least a day old: younger posts are still climbing."""
+        t = when(p.get("posted_at")) or when(p.get("submitted_at")) or now
+        return p.get("views") is not None and (now - t).total_seconds() >= 86400
+
     by_platform = {}
     for plat in sorted({p["platform"] for p in posts}):
         mine = [p for p in posts if p["platform"] == plat]
-        # only posts at least a day old say what a post gets; younger ones are still climbing.
-        # The page's own videos are left out: they don't say what a campaign clip would get.
-        views = [p["views"] for p in mine if p.get("views") is not None and not p.get("original")
-                 and (when(p.get("posted_at")) or when(p.get("submitted_at")) or now) <= now.replace(microsecond=0)
-                 and (now - (when(p.get("posted_at")) or when(p.get("submitted_at")) or now)).total_seconds() >= 86400]
+        # the page's own videos are left out: they don't say what a campaign clip would get
+        views = [p["views"] for p in mine if settled(p) and not p.get("original")]
         by_platform[plat] = {
             "posts": len(mine),
             "views": sorted(views),
@@ -125,7 +127,7 @@ def build() -> dict:
         }
     originals = {}
     for p in posts:
-        if p.get("original") and p.get("views") is not None:
+        if p.get("original") and settled(p):
             originals.setdefault(p.get("template") or "?", {}).setdefault(p["platform"], []).append(p["views"])
     by_campaign = {}
     for p in posts:
@@ -180,7 +182,8 @@ def main():
         print(f"  {name:<24} {c['posts']} posts, {c['submitted']} submitted, {c['approved']} approved, "
               f"{c['views']:,} views, ${c['earned']:.2f}")
     for tpl, plats in led["originals_by_template"].items():
-        print(f"  originals / {tpl:<12} " + "  ".join(f"{plat} {v}" for plat, v in plats.items()))
+        print(f"  originals / {tpl:<12} " + "  ".join(f"{plat} {v}" for plat, v in plats.items())
+              + "  (a day old or more)")
     print("posted in the last 24 h: " + (", ".join(f"{p} {n}" for p, n in led["posted_last_24h"].items()) or "nothing"))
     for q in led["queue"]:
         print(f"  waiting: {q['campaign']} / {q['clip']} -> {', '.join(q['platforms'])}")

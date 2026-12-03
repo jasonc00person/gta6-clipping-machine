@@ -7,12 +7,13 @@ step is the same height, and landmarks on the right that scroll into view and ge
 Settings:
   start      the first value, in the base unit (metres for length, dollars for money)
   steps      how many times it is multiplied
-  factor     multiplied by this each step (default 2)
+  factor     multiplied by this each step, above 1 (default 2)
   step_word  what a step is called on screen: "fold", "day" (default "step")
   count_from the number the counter shows before the first step, when the start already counts:
              1 for "a penny on day 1" (default 0: the counter appears with the first step)
   format     "length" (mm, cm, m, km), "money" ($) or "plain" (default "plain")
   first_line the small line shown before the first step, e.g. "one sheet of paper"
+             (this, the landmark labels and end_line: a few words each, they shrink to fit one line)
   marks      landmarks, each {"at": value in the base unit, "label": "Mount Everest", "emoji": "🏔"}
   end_line   the line shown when the last step lands, e.g. "past the Moon 🌙"
   color      the column: "paper" (white, layered), or 0 to 5 for a palette color (default 3, blue)
@@ -23,7 +24,6 @@ from __future__ import annotations
 import math
 import random
 
-from common import die
 from viz import (BG, FPS, INK, MUTED, PALETTE, Frame, Movie, ease, ease_out, fade, fit_size, lerp, mix,
                  num, overshoot, span, text_width)
 
@@ -52,10 +52,10 @@ def show(v: float, fmt: str) -> str:
 
 def render(spec: dict, movie: Movie):
     if "start" not in spec or "steps" not in spec:
-        die("doubling needs start and steps")
+        raise ValueError("doubling needs start and steps")
     start, steps, factor = float(spec["start"]), int(spec["steps"]), float(spec.get("factor", 2))
-    if start <= 0 or steps < 1 or factor <= 0 or factor == 1:
-        die("doubling: start must be above 0, steps at least 1, and factor above 0 and not 1")
+    if start <= 0 or steps < 1 or factor <= 1:   # the column only climbs: a shrinking value needs its own picture
+        raise ValueError("doubling: start must be above 0, steps at least 1, and factor above 1")
     fmt, word = spec.get("format", "plain"), spec.get("step_word", "step")
     # a landmark at or below the start is already behind: there is nothing to pass
     marks = sorted((dict(m) for m in spec.get("marks", []) if m["at"] > start), key=lambda m: m["at"])
@@ -63,6 +63,8 @@ def render(spec: dict, movie: Movie):
         m["level"] = round(math.log(m["at"] / start, factor), 9)
     count_from = int(spec.get("count_from", 0))
     paper = spec.get("color") == "paper"
+    if not paper and spec.get("color", 3) not in range(len(PALETTE)):
+        raise ValueError(f'doubling: color is "paper" or 0 to {len(PALETTE) - 1}')
     bar_color = PAPER if paper else PALETTE[int(spec.get("color", 3))]
     stars_level = math.log(spec["stars_from"] / start, factor) if spec.get("stars_from") else None
     has_stars = stars_level is not None
@@ -169,10 +171,12 @@ def render(spec: dict, movie: Movie):
         f.text(value, 540, 632, round(fit_size(value, 156, 940, "Black") * pop), INK, "mm", "Black")
         if finished and spec.get("end_line"):
             a = ease_out(span(now, end_t, end_t + 0.4))
-            f.text(spec["end_line"], 540, 762 + 20 * (1 - a), 64, fade(accent, a), "mm", "Bold")
+            f.text(spec["end_line"], 540, 762 + 20 * (1 - a), fit_size(spec["end_line"], 64, 940, "Bold"),
+                   fade(accent, a), "mm", "Bold")
         elif last_mark:
             a = 1.0 if flash > 0.5 else 0.6 + 0.4 * ease_out(span(flash, 0, 0.3))
-            f.text(f"past {last_mark['label']}", 540, 762, 52, fade(accent, a), "mm", "SemiBold")
+            behind = f"past {last_mark['label']}"
+            f.text(behind, 540, 762, fit_size(behind, 52, 940, "SemiBold"), fade(accent, a), "mm", "SemiBold")
 
         f.hook(spec.get("hook"))
         movie.add(f)

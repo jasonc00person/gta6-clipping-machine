@@ -38,13 +38,14 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import re
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import WORK, die, load, need, workdir  # noqa: E402
-from viz import Movie  # noqa: E402
+from viz import Movie, hook_lines  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -101,8 +102,9 @@ def main():
     plan = load(work / "plan.json") or die(f"no plan.json in {work}")
     campaign = load(work / "campaign.json", {})
     clips = plan.get("clips", [])
-    if any(not c.get("name") for c in clips):
-        die("plan.json: every clip needs a name")
+    if any(not isinstance(c.get("name"), str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", c["name"])
+           for c in clips):
+        die("plan.json: every clip needs a name made of letters, digits, dots and dashes (it becomes a file name)")
     if a.only:
         clips = [c for c in clips if c["name"] == a.only] or die(f"no clip named '{a.only}' in plan.json")
     names = [c["name"] for c in clips]
@@ -113,26 +115,36 @@ def main():
             die(f"clip '{c['name']}': unknown template '{c.get('template')}'. Known: {', '.join(templates())}")
 
     print(f"drawing {len(clips)} clip(s) ...")
+    failed = []
     for c in clips:
         started = time.time()
         out_dir = work / "clips" / c["name"]
         movie = Movie(out_dir, c["name"])
         try:
+            if hook_lines(c.get("hook")) > 3:
+                raise ValueError("the hook runs past three lines: shorten it (about 90 characters at most)")
             importlib.import_module(f"viz_{c['template']}").render(c, movie)
             duration = movie.close()
-        except BaseException as e:
-            # no half-made file, and no older render of a plan entry that no longer draws:
+        except KeyboardInterrupt:
+            movie.abort()   # stopped by hand: the working files go, an earlier render stays
+            raise
+        except (Exception, SystemExit) as e:
+            # a plan entry that does not draw leaves no half-made file and no older render behind:
             # a finished mp4 in clips/ is what puts a clip in the posting queue
             movie.abort()
             for stale in (movie.final, movie.final.with_suffix(".upload.mp4")):
                 stale.unlink(missing_ok=True)
-            if isinstance(e, (SystemExit, KeyboardInterrupt)):
-                raise
-            die(f"clip '{c['name']}' ({c['template']}): {type(e).__name__}: {e}. "
-                f"Check its settings against --templates.")
+            if not any(out_dir.iterdir()):
+                out_dir.rmdir()
+            why = "see the error above" if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
+            print(f"  ✗ {c['name']} ({c['template']}): {why}", file=sys.stderr)
+            failed.append(c["name"])
+            continue
         write_post(out_dir, c, campaign, duration)
         print(f"  ✓ {movie.final.relative_to(work)}  ({duration:.1f}s, {c['template']}, "
               f"drawn in {time.time() - started:.0f}s)")
+    if failed:
+        die(f"{len(failed)} clip(s) did not draw: {', '.join(failed)}. Check their settings against --templates.")
     print(f"\ndone. Clips + post.md files are in {work / 'clips'}")
 
 

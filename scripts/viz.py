@@ -21,6 +21,7 @@ Keep text inside SAFE: outside it the apps put their own buttons, captions and p
 """
 from __future__ import annotations
 
+import math
 import subprocess
 import wave
 from functools import lru_cache
@@ -120,10 +121,20 @@ def _emoji() -> Emoji:
 
 
 @lru_cache(maxsize=8)
-def _hook_layer(text: str, y: float, size: int) -> Image.Image:
+def _hook_box(text: str, y: float, size: int) -> tuple[Image.Image, int]:
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    tiktok_box(layer, TextBlock(tiktok_font(size, "SemiBold"), _emoji()), text, int(H * y))
-    return layer
+    bottom = tiktok_box(layer, TextBlock(tiktok_font(size, "SemiBold"), _emoji()), text, int(H * y))
+    return layer, bottom
+
+
+def hook_lines(text: str | None, size: int = 58) -> int:
+    """How many lines the hook wraps to. Frame.hook shows four at most; three is the most that reads."""
+    return len(TextBlock(tiktok_font(size, "SemiBold"), _emoji()).wrap(text, 800)) if text else 0
+
+
+def hook_bottom(text: str | None, y: float = HOOK_Y, size: int = 58) -> float:
+    """The y where Frame.hook's box ends (0 with no hook), so a layout can start under a tall one."""
+    return float(_hook_box(text, y, size)[1]) if text else 0.0
 
 
 @lru_cache(maxsize=256)
@@ -213,11 +224,22 @@ class Frame:
                     left = x - {"l": 0, "m": tile.width / 2, "r": tile.width}[anchor[0]]
                     line = y + {"m": cap_h / 2, "s": 0, "t": cap_h, "b": 0}.get(anchor[1], cap_h / 2)
                     img.paste(tile, (round(left), round(line - base)), tile)
+                elif len(fill) > 3 and fill[3] < 255:
+                    # Pillow draws text at full strength whatever the fill's alpha, so faded text
+                    # goes onto its own see-through tile first
+                    font = _font(size, weight)
+                    l, t, r, b = d.textbbox((x, y), s, font=font, anchor=anchor, stroke_width=stroke)
+                    l, t = math.floor(l) - 2, math.floor(t) - 2
+                    tile = Image.new("RGBA", (math.ceil(r) + 2 - l, math.ceil(b) + 2 - t), (*fill[:3], 0))
+                    ImageDraw.Draw(tile).text((x - l, y - t), s, font=font, fill=(*fill[:3], 255), anchor=anchor,
+                                              stroke_width=stroke, stroke_fill=stroke_fill)
+                    tile.putalpha(tile.getchannel("A").point(lambda v, a=fill[3]: v * a // 255))
+                    img.paste(tile, (l, t), tile)
                 else:
                     d.text((x, y), s, font=_font(size, weight), fill=fill, anchor=anchor,
                            stroke_width=stroke, stroke_fill=stroke_fill)
             elif item[0] == "hook":
-                layer = _hook_layer(item[1], item[2], item[3])
+                layer = _hook_box(item[1], item[2], item[3])[0]
                 img.paste(layer, (0, 0), layer)
             else:
                 img.paste(item[1], (round(item[2]), round(item[3])), item[1])
@@ -304,6 +326,7 @@ class Movie:
         self.out_dir, self.name, self.fps = out_dir, name, fps
         self.final = out_dir / f"{name}.mp4"
         self._silent = out_dir / "_silent.mp4"
+        self._new = out_dir / "_new.mp4"   # the finished file under a working name, until it checks out
         self.proc = subprocess.Popen(
             ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
              "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
@@ -338,7 +361,7 @@ class Movie:
             pass
         self.proc.kill()
         self.proc.wait()
-        for f in (self._silent, self.out_dir / "_sound.wav"):
+        for f in (self._silent, self._new, self.out_dir / "_sound.wav"):
             f.unlink(missing_ok=True)
 
     def close(self) -> float:
@@ -356,12 +379,13 @@ class Movie:
         loud = "loudnorm=I=-14:TP=-1.5:LRA=11," if self.sound.parts else ""
         run(["ffmpeg", "-y", "-v", "error", "-i", self._silent, "-i", wav, "-map", "0:v", "-map", "1:a",
              "-c:v", "copy", "-af", f"{loud}aresample=48000", "-c:a", "aac", "-b:a", "192k",
-             "-t", f"{duration:.3f}", "-movflags", "+faststart", self.final])
+             "-t", f"{duration:.3f}", "-movflags", "+faststart", self._new])
         self._silent.unlink()
         wav.unlink()
-        got = probe(self.final)
+        got = probe(self._new)
         if abs(got["duration"] - duration) > 0.5 or not got["has_audio"]:
             die(f"{self.name}: output looks wrong ({got['duration']:.1f}s vs {duration:.1f}s, audio={got['has_audio']})")
+        self._new.replace(self.final)   # an earlier render stays whole until this one is good
         times = [duration * (i + 0.5) / 6 for i in range(6)]
         contact_sheet(self.final, times, [f"{t:.1f}s" for t in times], self.out_dir / "preview.jpg")
         cover = self.cover_at if self.cover_at is not None else min(1.0, duration / 2)
