@@ -42,7 +42,7 @@ sometimes a rules page (e.g. reachclipping.com/<name>): read those too. Write
 ```
 
 `logo` is only for logo campaigns: `{"path": "refs/logo.png", "corner": "top-right", "width": 220}`.
-`disclosure` is a small on-screen line under the hook for the first 4 seconds
+`disclosure` is a small on-screen line (white on a dark pill) under the hook for the first 4 seconds
 (`disclosure_secs` to change that) and `caption_lead` opens every caption: campaign clips are
 paid promotion, and briefs and the FTC want that said up front. Use the brief's own wording and
 required tags when it gives them (e.g. `"caption_lead": "#paidad @gocarvana"`).
@@ -116,6 +116,17 @@ Layouts:
 - `split`: facecam top, gameplay bottom. **Default for streamer campaigns** (they want the streamer visible).
 - `fit`: whole frame over a blurred background. For footage without a facecam, or when the action fills the frame.
 - `crop`: a 9:16 slice centred on `x`. For close-up action with no important UI at the edges.
+- `card`: the footage as a rounded card on a dark background, between the text at the top and the
+  apps' buttons at the bottom. **For app demos and screen recordings**, where the footage fills
+  the frame and any text on top would cover the app's own text. For a 16:9 recording with a phone
+  in the middle, cut the card to the phone with `crop_w` (its share of the width, e.g. 0.26) and
+  `x`. A whole phone screen comes out small, so also cut its height with `crop_h` and `y` (e.g.
+  0.6 to 0.8 of it) to where the action is, dropping the status bar: peek across the clip first,
+  since the app scrolls. Check the app's text reads at full size (open a frame, not just the preview).
+
+Footage with no sound (or only silence) gets a quiet synthesized bed automatically: a silent
+video does badly on every app. Footage with real sound is left alone. `"bed": false` turns it
+off for a clip, `"bed": true` adds it even under real sound (about 12 dB down).
 
 ## 5. Write plan.json
 
@@ -165,7 +176,8 @@ word's start/end: start ~0.2 s before the first word you keep, end ~0.5 s after 
 - Per-clip overrides: `layout`, `cam`, `zoom` (1.0 to 1.5, zooms the gameplay), `x` (crop),
   `game_x` / `game_y` (where the split's gameplay crop centres), `hook_secs` (hide the hook after N s),
   `hook_y` / `cap_y` (0 to 1, where the hook and the speech captions sit: move the hook to about
-  0.13 on `fit` or `crop` clips when it would cover a face).
+  0.13 on `fit` or `crop` clips when it would cover a face), `crop_w` / `crop_h` / `y` (the
+  `card` layout's cut of the frame), `bed` (`"auto"`, `true` or `false`).
 - `name` is a unique kebab-case title.
 
 ## 6. Build and check

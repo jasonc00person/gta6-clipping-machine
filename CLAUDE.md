@@ -77,6 +77,8 @@ scheduled runs). All in `.claude/skills/`.
 - Long streams are never downloaded whole: `find_moments.py` uses the audio, and the
   video for each clip is fetched on demand (`media.local_span`).
 - On-screen text is drawn with Pillow and overlaid, so any ffmpeg build works.
+- App demos and screen recordings fill the frame, so text on top covers the app: use the `card`
+  layout. Silent footage gets a quiet synthesized bed (`bed` in plan.json).
 - `check_views.py` reads TikTok and YouTube without a login. Instagram needs the browser: open
   `instagram.com/<handle>/reels/` and read the counts off the grid.
 - TikTok Studio's caption box takes typed text as plain text: a typed `#tag` or `@name` does

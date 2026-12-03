@@ -16,8 +16,9 @@ Usage:
 For each clip in work/<campaign>/plan.json:
   1. gets the footage for its segments (downloads just those seconds for long streams)
   2. joins the segments (and transcribes them, if speech captions are on)
-  3. lays it out 9:16 (fit / split / crop), burns in the hook text in TikTok's native style
-     (+ speech captions and a logo when asked for), evens out the loudness
+  3. lays it out 9:16 (fit / split / crop / card), burns in the hook text in TikTok's native style
+     (+ speech captions and a logo when asked for), adds a quiet bed under silent footage,
+     evens out the loudness
   4. writes clips/<name>/<name>.mp4, preview.jpg (6 frames, to check the layout) and post.md
      (caption, hashtags and the campaign's rules, ready to paste)
 
@@ -32,6 +33,8 @@ plan.json:
       "hook": "bro really thought he got away 😭",  # on-screen text, TikTok style, emoji ok
       "hook_secs": null,                            # null = whole clip
       "layout": "split", "cam": [...], "zoom": 1.0, "x": 0.5, "game_x": 0.5,
+      "crop_w": 1.0, "crop_h": 1.0, "y": 0.5,      # layout card: the part of the frame on the card
+      "bed": "auto",                                # quiet synth loop: auto = only if the footage is silent
       "captions": false,                            # true = word-by-word speech captions too
       "caption": "bro forgot cops exist #gta6",     # the post caption
       "title": "He Thought He Got Away (GTA 6)",    # YouTube Shorts title
@@ -43,8 +46,11 @@ plan.json:
 from __future__ import annotations
 
 import argparse
+import random
+import re
 import shutil
 import sys
+import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -96,6 +102,55 @@ def inputs_and_join(segs: list[dict], fps: int) -> tuple[list, str]:
     return args, join
 
 
+def footage_silent(segs: list[dict]) -> bool:
+    """True when no segment has sound: no audio stream, or audio that measures as silence."""
+    for s in segs:
+        if not s["info"]["has_audio"]:
+            continue
+        r = run(["ffmpeg", "-nostats", "-ss", f"{s['start']:.3f}", "-t", f"{s['dur']:.3f}", "-i", s["file"],
+                 "-vn", "-af", "volumedetect", "-f", "null", "-"], check=False)
+        m = re.search(r"mean_volume: (\S+) dB", r.stderr or "")
+        if m and float(m.group(1)) > -60:
+            return False
+    return True
+
+
+def bed_wav(path: Path, duration: float, seed: str):
+    """A quiet loop for silent footage: a slow pulse, a soft low pad and a few gentle notes.
+    Background, not a song: two chords and notes picked at random from a pentatonic scale."""
+    import numpy as np
+    from viz import SR, Sound
+    rnd = random.Random(seed)
+    beat = 60 / 72
+    bar = beat * 4
+    roots = (110.0, 87.31)                                    # A and F, two bars each
+    notes = (440.0, 523.25, 587.33, 659.25, 783.99, 880.0)    # A minor pentatonic
+    hits = [[(b * bar + beat * rnd.choice((0, 1, 1.5, 2, 2.5, 3)), rnd.choice(notes))
+             for _ in range(rnd.choice((1, 1, 2)))] for b in range(4)]
+    snd = Sound()
+    t0 = 0.0
+    while t0 < duration:                                       # the same four bars, looped
+        for b in range(4):
+            t = t0 + b * bar
+            root = roots[b // 2]
+            snd.tone(t, root, bar * 1.6, 0.22)
+            snd.tone(t, root * 1.5, bar * 1.6, 0.10)
+            for k in range(4):
+                snd.thud(t + k * beat, 0.30 if k % 2 == 0 else 0.16)
+            for at, f in hits[b]:
+                snd.tone(t0 + at, f, 1.4, 0.07)
+        t0 += 4 * bar
+    a = snd.render(duration + 0.5)
+    n = len(a)
+    a *= np.minimum(1, np.arange(n) / (0.4 * SR)) * np.minimum(1, (n - np.arange(n)) / (1.0 * SR))
+    a = a / max(1e-6, float(np.abs(a).max())) * 0.8
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((a * 32767).astype(np.int16).tobytes())
+
+
 def build(work: Path, clip: dict, campaign: dict, captions: bool):
     name = clip["name"]
     out_dir = work / "clips" / name
@@ -123,22 +178,36 @@ def build(work: Path, clip: dict, campaign: dict, captions: bool):
     caps = chunks(words) if captions else []
 
     # overlay: hook + captions + logo
+    note = clean(campaign.get("disclosure") or "") or None
     try:
-        vf, spots = layout(clip, sw, sh)
+        vf, spots = layout(clip, sw, sh, note=bool(note))
     except ValueError as e:
         die(str(e))
     hook = clean(clip.get("hook") or "") or None
     painter = Painter(spots, campaign.get("logo"), work)
     track = overlay_track(tmp, painter, duration, caps, hook, clip.get("hook_secs"),
-                          clean(campaign.get("disclosure") or "") or None, campaign.get("disclosure_secs", 4))
+                          note, campaign.get("disclosure_secs", 4))
+
+    # silent footage gets a quiet bed ("bed": true / false in the plan forces it on or off)
+    bed = clip.get("bed", "auto")
+    silent = bed is not False and footage_silent(segs)
+    extra = []
+    k_overlay = sum(1 for x in args if x == "-i")
+    audio = "[ain]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]"
+    if bed is True or (bed in (None, "auto") and silent):
+        bed_wav(tmp / "bed.wav", duration, name)
+        extra = ["-i", tmp / "bed.wav"]
+        # alone it lands well under speech (-20 LUFS); under real sound it sits about 12 dB down
+        audio = (f"[{k_overlay + 1}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                 f"volume={1 if silent else 0.25}[bd];[ain][bd]amix=inputs=2:duration=first:normalize=0,"
+                 f"loudnorm=I={-20 if silent else -14}:TP=-1.5:LRA=11,aresample=48000[a]")
+        print("  + quiet bed" + (" (the footage is silent)" if silent else ""))
 
     # pass 2: the video
     final = out_dir / f"{name}.mp4"
-    k_overlay = sum(1 for x in args if x == "-i")
     graph = (f"{join};{vf};[{k_overlay}:v]format=rgba[ov];"
-             f"[vl][ov]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v];"
-             f"[ain]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]")
-    run(["ffmpeg", "-y", "-v", "error", *args, "-f", "concat", "-safe", "0", "-i", track,
+             f"[vl][ov]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v];{audio}")
+    run(["ffmpeg", "-y", "-v", "error", *args, "-f", "concat", "-safe", "0", "-i", track, *extra,
          "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-t", f"{duration:.3f}",
          "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-r", str(fps),
          "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", final])

@@ -5,6 +5,10 @@ Layouts (all 1080x1920):
   split  the streamer's facecam on top, gameplay underneath. Needs "cam": [x, y, w, h] as fractions
          of the source frame (peek.py draws a grid to read them off).
   crop   a 9:16 slice of the frame, centred on "x" (0 = left edge, 1 = right edge). Most zoomed in.
+  card   the footage as a rounded card on a plain dark background, under the text and clear of the
+         apps' buttons. For screen recordings that fill the frame, where text on top would cover
+         the app's own text. "crop_w" / "crop_h" (shares of the frame) and "x" / "y" (their centre)
+         cut the card out of the frame, e.g. just the phone in a 16:9 recording.
 
 On-screen text copies TikTok's own text tool: TikTok Sans (bundled in assets/fonts, OFL licensed)
 in the "background" style, black text on white boxes that merge into one rounded shape, with emoji
@@ -28,6 +32,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from common import ROOT, find_font
 
 W, H = 1080, 1920
+APP_BOTTOM = 430      # TikTok's and Instagram's caption and buttons cover about this much at the bottom
+CARD_MAX_W = 840      # the card stays clear of the buttons down the right edge
+CARD_BG = (16, 18, 24)
 TIKTOK_SANS = ROOT / "assets" / "fonts" / "TikTokSans.ttf"
 EMOJI_FONTS = [
     "/System/Library/Fonts/Apple Color Emoji.ttc",
@@ -57,8 +64,9 @@ def spots(clip: dict, hook_y: int, cap_y: int) -> dict:
     return {"hook_y": hook_y, "cap_y": cap_y}
 
 
-def layout(clip: dict, sw: int, sh: int) -> tuple[str, dict]:
-    """ffmpeg filter from [vin] to [vl], plus where the text goes."""
+def layout(clip: dict, sw: int, sh: int, note: bool = True) -> tuple[str, dict]:
+    """ffmpeg filter from [vin] to [vl], plus where the text goes.
+    note: whether a paid-partnership line will show (the card layout leaves room for it)."""
     kind = clip.get("layout", "fit")
     zoom = float(clip.get("zoom", 1.0))
 
@@ -67,6 +75,34 @@ def layout(clip: dict, sw: int, sh: int) -> tuple[str, dict]:
         cx = int(clamp(sw * float(clip.get("x", 0.5)) - cw / 2, 0, sw - cw))
         f = f"[vin]crop={cw}:{sh}:{cx}:0,scale={W}:{H},setsar=1[vl]"
         return f, spots(clip, int(H * 0.30), int(H * 0.68))
+
+    if kind == "card":
+        cw = even(sw * clamp(float(clip.get("crop_w", 1.0)), 0.05, 1.0))
+        ch = even(sh * clamp(float(clip.get("crop_h", 1.0)), 0.05, 1.0))
+        cx = int(clamp(sw * float(clip.get("x", 0.5)) - cw / 2, 0, sw - cw))
+        cy = int(clamp(sh * float(clip.get("y", 0.5)) - ch / 2, 0, sh - ch))
+        sp = spots(clip, int(H * 0.13), 0)
+        # the card starts under the hook and the paid-partnership pill, and ends above the apps' buttons
+        hook = clean(clip.get("hook") or "")
+        if hook:
+            block = TextBlock(tiktok_font(58, "SemiBold"), Emoji())
+            top = tiktok_box(Image.new("RGBA", (W, H)), block, hook, sp["hook_y"]) + (46 + 34 if note else 0)
+        else:
+            top = int(H * 0.12) + 34 if note else 120
+        top += 36
+        bottom = H - APP_BOTTOM
+        k = min(CARD_MAX_W / cw, (bottom - top) / ch)
+        w, h = even(cw * k), even(ch * k)
+        x0, y0 = (W - w) // 2, top + (bottom - top - h) // 2
+        bg = "0x%02x%02x%02x" % CARD_BG
+        f = (f"[vin]split=2[b0][f0];"
+             f"[b0]scale=108:192,drawbox=x=0:y=0:w=iw:h=ih:color={bg}:t=fill,scale={W}:{H},setsar=1[bg];"
+             f"[f0]crop={cw}:{ch}:{cx}:{cy},scale={w}:{h}:flags=lanczos,setsar=1[fg];"
+             f"[bg][fg]overlay={x0}:{y0},setsar=1[vl]")
+        if clip.get("cap_y") is None:
+            sp["cap_y"] = y0 + int(h * 0.75)
+        sp["card"] = (x0, y0, w, h)
+        return f, sp
 
     if kind == "split":
         cam = clip.get("cam")
@@ -294,14 +330,46 @@ def outline_text(img: Image.Image, block: TextBlock, text: str, center_y: int, m
                         stroke=max(3, block.size // 14), stroke_fill=(0, 0, 0, 255))
 
 
+def note_pill(img: Image.Image, block: TextBlock, text: str, center_y: int, max_w: int = 860):
+    """Small white text on a dark, see-through rounded pill: reads on any footage.
+    Used for the paid-partnership line, which is a legal disclosure."""
+    lines = block.wrap(text, max_w)[:2]
+    if not lines:
+        return
+    line_h = round(block.size * 1.25)
+    pad_x, pad_y = round(block.size * 0.55), round(block.size * 0.22)
+    widths = [block.width(l) for l in lines]
+    bw, bh = max(widths) + 2 * pad_x, line_h * len(lines) + 2 * pad_y
+    top = center_y - bh / 2
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(layer).rounded_rectangle(((W - bw) / 2, top, (W + bw) / 2, top + bh),
+                                            radius=min(bh / 2, block.size * 0.8), fill=(0, 0, 0, 175))
+    for i, (line, w) in enumerate(zip(lines, widths)):
+        baseline = top + pad_y + i * line_h + line_h / 2 + block.cap_h / 2
+        block.draw_line(layer, line, (W - w) / 2, baseline, fill=(255, 255, 255, 255))
+    img.alpha_composite(layer)
+
+
+def card_matte(card: tuple, radius: int = 40) -> Image.Image:
+    """The card layout's background with a rounded hole where the footage shows through."""
+    x0, y0, w, h = card
+    hole = Image.new("L", (W * 2, H * 2), 255)
+    ImageDraw.Draw(hole).rounded_rectangle((x0 * 2, y0 * 2, (x0 + w) * 2 - 1, (y0 + h) * 2 - 1),
+                                           radius=radius * 2, fill=0)
+    matte = Image.new("RGBA", (W, H), (*CARD_BG, 255))
+    matte.putalpha(hole.resize((W, H), Image.LANCZOS))
+    return matte
+
+
 class Painter:
     def __init__(self, spots: dict, logo: dict | None, work: Path):
         emoji = Emoji()
         self.hook = TextBlock(tiktok_font(58, "SemiBold"), emoji)
         self.cap = TextBlock(tiktok_font(66, "Bold"), emoji)
-        self.note = TextBlock(tiktok_font(44, "SemiBold"), emoji)
+        self.note = TextBlock(tiktok_font(38, "SemiBold"), emoji)
         self.note_y = int(H * 0.12)  # where the paid-partnership line sits on a clip with no hook
         self.spots = spots
+        self.matte = card_matte(spots["card"]) if spots.get("card") else None
         self.logo = None
         if logo and logo.get("path"):
             lp = Path(logo["path"])
@@ -312,13 +380,13 @@ class Painter:
                 self.logo = (im.resize((lw, int(im.height * lw / im.width))), logo.get("corner", "top-right"))
 
     def frame(self, hook: str | None, caption: str | None, note: str | None = None) -> Image.Image:
-        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        img = self.matte.copy() if self.matte else Image.new("RGBA", (W, H), (0, 0, 0, 0))
         if caption:
             outline_text(img, self.cap, caption, self.spots["cap_y"])
         if hook:
             self.note_y = tiktok_box(img, self.hook, hook, self.spots["hook_y"]) + 46
         if note:  # the paid-partnership line: small, right under the hook, and it stays put when the hook goes
-            outline_text(img, self.note, note, self.note_y)
+            note_pill(img, self.note, note, self.note_y)
         if self.logo:
             lg, corner = self.logo
             m = 48
