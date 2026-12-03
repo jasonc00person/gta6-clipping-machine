@@ -1,0 +1,73 @@
+@font-face { font-family: 'ISerif'; src: url('/assets/fonts/InstrumentSerif-Regular.ttf'); font-style: normal; }
+@font-face { font-family: 'ISerif'; src: url('/assets/fonts/InstrumentSerif-Italic.ttf'); font-style: italic; }
+@font-face { font-family: 'Anton'; src: url('/assets/fonts/Anton-Regular.ttf'); }
+@font-face { font-family: 'TikTok Sans'; src: url('/assets/fonts/TikTokSans.ttf'); font-weight: 100 900; }
+
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#gl { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+#ui { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; color: #fff;
+  font-family: 'TikTok Sans', sans-serif; -webkit-font-smoothing: antialiased; }
+#ui > * { position: absolute; box-sizing: border-box; }
+
+.vignette { inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 52%, rgba(0,0,0,.34) 100%); }
+
+/* text keeps clear of the apps' own buttons: nothing above 250px, nothing below 1490px */
+.title { left: 80px; width: 920px; top: 262px; text-align: center; font: italic 400 88px/1.0 'ISerif';
+  letter-spacing: -1px; text-shadow: 0 3px 22px rgba(0,0,0,.6), 0 0 4px rgba(0,0,0,.45); }
+.title { isolation: isolate; text-wrap: balance; }
+.title::before { content: ''; position: absolute; z-index: -1; inset: -270px -90px -150px; background: linear-gradient(rgba(0,0,0,.5) 55%, transparent); }
+.title b { font-weight: 400; color: var(--accent); }
+.cap { left: 80px; width: 920px; top: 1262px; text-align: center; font: italic 400 62px/1.04 'ISerif';
+  text-shadow: 0 0 3px rgba(0,0,0,.95), 0 2px 8px rgba(0,0,0,.85), 0 0 30px rgba(0,0,0,.7); }
+.cap { text-wrap: balance; }
+.cap b { font-weight: 400; color: var(--accent); }
+.note { left: 0; width: 1080px; top: 560px; text-align: center; }
+.note span { display: inline-block; background: rgba(0,0,0,.62); border-radius: 40px; padding: 12px 30px;
+  font: 600 30px/1.2 'TikTok Sans'; }
+
+.hud { left: 64px; top: 270px; background: rgba(15,21,48,.9); border-radius: 16px; padding: 16px 24px 18px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.hud .l { font: 800 20px/1 'TikTok Sans'; letter-spacing: 3.5px; color: #ffcf5a; }
+.hud .v { font: 400 84px/1.08 'Anton'; color: var(--accent); }
+.hud .s { font: 600 24px/1.1 'TikTok Sans'; opacity: .9; }
+
+.notif { left: 60px; width: 960px; display: flex; gap: 24px; align-items: flex-start; padding: 26px 30px 28px;
+  background: rgba(246,247,249,.95); color: #14161c; border-radius: 36px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.notif .ic { flex: 0 0 76px; height: 76px; border-radius: 18px; color: #fff; font: 700 44px/76px 'TikTok Sans'; text-align: center; }
+.notif .tx { flex: 1; }
+.notif .h { display: flex; justify-content: space-between; font: 600 24px/1.2 'TikTok Sans'; color: #6b7280;
+  letter-spacing: 1.5px; text-transform: uppercase; }
+.notif .h i { font-style: normal; text-transform: none; letter-spacing: 0; }
+.notif .t { font: 700 36px/1.2 'TikTok Sans'; margin-top: 6px; }
+.notif .b { font: 500 32px/1.25 'TikTok Sans'; color: #30343d; margin-top: 2px; }
+
+.stamp { font: 400 104px/1 'Anton'; color: #e5352b; border: 9px solid #e5352b; border-radius: 16px;
+  padding: 10px 30px 4px; letter-spacing: 2px; background: rgba(255,255,255,.08); white-space: nowrap; }
+
+.inbox { left: 110px; top: 300px; width: 860px; background: #fff; color: #14161c; border-radius: 36px;
+  box-shadow: 0 24px 70px rgba(0,0,0,.5); overflow: hidden; }
+.inbox .bar { display: flex; justify-content: space-between; align-items: baseline; padding: 26px 34px 18px;
+  font: 800 40px/1 'TikTok Sans'; border-bottom: 2px solid #eceef2; }
+.inbox .bar em { font: 700 28px/1 'TikTok Sans'; font-style: normal; color: #e5352b; }
+.inbox .win { height: 472px; overflow: hidden; }
+.inbox .row { height: 118px; display: flex; gap: 22px; align-items: center; padding: 0 34px; border-bottom: 2px solid #f1f2f5; }
+.inbox .av { flex: 0 0 64px; height: 64px; border-radius: 50%; color: #fff; font: 700 30px/64px 'TikTok Sans'; text-align: center; }
+.inbox .f { font: 700 31px/1.2 'TikTok Sans'; }
+.inbox .sb { font: 500 27px/1.25 'TikTok Sans'; color: #6b7280; white-space: nowrap; }
+.inbox .row.hot { background: #fff4e6; }
+.inbox .row.hot .f { color: #c2410c; }
+
+.phone { left: 260px; top: 280px; width: 560px; padding: 16px; background: #14161c; border-radius: 52px;
+  box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+.phone .scr { position: relative; overflow: hidden; border-radius: 38px; background: #fff; }
+.phone img { position: absolute; left: 0; width: 100%; display: block; }
+.phone u { position: absolute; width: 110px; height: 110px; margin: -55px; border-radius: 50%; background: rgba(0,0,0,.35); opacity: 0; }
+
+.end { inset: 0; text-align: center; background: radial-gradient(ellipse at 50% 40%, #ffffff 0%, #dff3ec 75%); color: #12313a; }
+.end > div { position: absolute; left: 0; width: 1080px; }
+.end .brand { top: 560px; font: 800 64px/1 'TikTok Sans'; letter-spacing: 14px; color: var(--accent); }
+.end .l1 { top: 690px; font: 400 150px/1.02 'Anton'; }
+.end .l2 { top: 846px; font: 400 150px/1.02 'Anton'; color: var(--accent); }
+.end .btn { top: 1070px; left: 240px !important; width: 600px !important; padding: 26px 0; border-radius: 60px;
+  background: var(--accent); color: #fff; font: 700 42px/1 'TikTok Sans'; }
+.end .sub { top: 1190px; font: 600 32px/1 'TikTok Sans'; opacity: .8; }

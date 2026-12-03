@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" width="1080" height="1920"></canvas>
+<div id="ui"></div>
+<script type="module">
+// make_promo.py opens this page, calls setup(plan) once, then draw(t) before each screenshot.
+import { World } from './kit.js';
+import { buildUI } from './ui.js';
+
+let world, ui;
+window.setup = async (plan) => {
+  await Promise.all(['italic 60px ISerif', '60px ISerif', '60px Anton', '600 30px "TikTok Sans"'].map((f) => document.fonts.load(f)));
+  world = new World(document.getElementById('gl'));
+  plan.shots.forEach((s) => world.add(s));
+  ui = buildUI(document.getElementById('ui'), plan);
+  return plan.shots.length;
+};
+window.draw = async (t) => {
+  world.draw(t);
+  await ui.draw(t);
+};
+</script>
+</body>
+</html>

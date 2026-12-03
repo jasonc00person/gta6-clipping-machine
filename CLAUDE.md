@@ -23,6 +23,10 @@ scheduled runs). All in `.claude/skills/`.
     `render.py`, `media.py`, `asr.py`, `common.py`: helpers.
   - `make_original.py`: the page's own videos, drawn in code from `work/originals/plan.json`.
     `viz.py` is the drawing and sound kit, each `viz_<template>.py` one kind of video.
+  - `make_promo.py`: animated promo shorts for an app campaign, from `work/<campaign>/promo.json` and a
+    voiceover. Little 3D people act out a story, then the app's real screens float in. `promo/` is
+    the drawing kit: `kit.js` (Three.js sets, people, poses), `ui.js` + `style.css` (title, captions,
+    cards, end card). Drawn frame by frame in headless Google Chrome.
   - `log_post.py`: records a post, a submission, a view count or a payout. `check_views.py`: reads
     public view counts. `ledger.py`: the scoreboard.
 - `work/`: everything per user and per campaign (gitignored).
@@ -79,6 +83,9 @@ scheduled runs). All in `.claude/skills/`.
 - On-screen text is drawn with Pillow and overlaid, so any ffmpeg build works.
 - App demos and screen recordings fill the frame, so text on top covers the app: use the `card`
   layout. Silent footage gets a quiet synthesized bed (`bed` in plan.json).
+- Promo shorts: the voiceover sets every cut, so changing a line or the voice moves the whole
+  video. Write the script first, draft it with any free voice, look at `--stills`, and only then
+  pay for the real one. Claims come from the product page; keep faces clear of cards and captions.
 - `check_views.py` reads TikTok and YouTube without a login. Instagram needs the browser: open
   `instagram.com/<handle>/reels/` and read the counts off the grid.
 - TikTok Studio's caption box takes typed text as plain text: a typed `#tag` or `@name` does
