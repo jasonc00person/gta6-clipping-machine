@@ -1,25 +1,30 @@
-# GTA 6 Clipping Machine
+# Faceless Printer
 
-Run a GTA 6 clipping page with Claude Code. It does the boring parts for you:
+Run a faceless clipping page with Claude Code. Brands and creators pay per view for short clips
+of their footage. This does the boring parts for you:
 
-1. **Finds the campaigns that pay.** Opens your browser on [Content Rewards](https://contentrewards.com) and
-   [Clipping](https://clipping.net), reads every live campaign, and ranks them. Crowded mega-streamer pools rank low.
-   Niche streamers with budget left, a good rate and few clippers rank high.
+1. **Finds the campaigns that would pay your page.** Reads every live campaign on
+   [Content Rewards](https://contentrewards.com) (no browser needed) and works out what one clip
+   would earn you on each: the rate, the views a clip needs before it pays anything, which
+   countries count, the budget left, and how many clippers are already in.
 2. **Grabs the footage.** Most campaigns hand you the raw footage (a Twitch/YouTube/Kick VOD or a Drive
    folder). It downloads it for you. Even a 7-hour stream takes under a minute, because it only pulls the audio first.
-3. **Finds the clippable moments.** It listens to the whole stream for the spots where the streamer
-   blows up (chases, crashes, deaths, wild NPCs), transcribes them, and picks the ones that work as a
+3. **Finds the clippable moments.** It listens to the whole thing for the spots worth clipping
+   (viewer clips, chat floods, loud moments), transcribes them, and picks the ones that work as a
    standalone clip.
 4. **Cuts basic shorts.** 9:16, facecam on top and gameplay underneath (or full-frame), with one
-   Gen Z hook line in TikTok's own text style (TikTok Sans, white boxes, emoji) right on the seam.
-   Word-by-word speech captions are there if you want them. Ready for TikTok, Shorts and Reels.
+   hook line in TikTok's own text style (TikTok Sans, white boxes, emoji) and the paid-partnership
+   line campaigns need. Word-by-word speech captions are there if you want them.
 5. **Gives you a posting sheet** for every clip (caption, hashtags, the campaign's rules),
    **posts the clips** to TikTok, Reels and Shorts in your browser if you ask, and **submits the
    links** to the campaign inside its 30-minute window.
+6. **Keeps score.** Every post is logged. It reads the view counts back, tracks approvals and
+   payouts, and uses your page's real numbers to pick the next campaign.
 
 Posting is your call: post the clips yourself and hand Claude the links, or ask it to post them in
 your browser after you approve every caption. Use a separate Chrome profile for your clipping
-accounts so nothing ever lands on your personal ones.
+accounts so nothing ever lands on your personal ones. To let it run on a schedule, write your
+standing approvals in `CLAUDE.local.md` and schedule `/tick`.
 
 ## What you need
 
@@ -56,7 +61,7 @@ cd gta6-clipping-machine
 **3. Open it in Claude Code** and type:
 
 ```
-/gta
+/printer
 ```
 
 The first run checks your setup and tells you how to fix anything missing.
@@ -65,28 +70,34 @@ The first run checks your setup and tells you how to fix anything missing.
 
 | Command | What it does |
 |---|---|
-| `/gta` | The whole machine, start to finish |
-| `/find-campaigns` | Browse both platforms, rank campaigns, recommend one |
+| `/printer` | The whole loop, start to finish |
+| `/find-campaigns` | Scout every campaign, rank them for your page, recommend one |
 | `/make-clips` | Footage → moments → finished clips + posting sheets |
-| `/submit-clips` | Post your clips (only if you ask) and submit the links to the campaign |
+| `/submit-clips` | Post your clips (only if you ask), submit the links, check results |
+| `/tick` | One unattended pass, for scheduled runs |
 | `/setup` | Check and install what's needed |
 
-You can also just talk to it: *"make 5 clips from AsianJeff's latest stream"*, *"redo the second
-clip with the full frame instead of the facecam"*, *"find me campaigns that pay over $1.50"*.
+You can also just talk to it: *"make 5 clips from this podcast"*, *"redo the second
+clip with the full frame instead of the facecam"*, *"find me campaigns that pay from 500 views"*.
 
 ## How it picks campaigns
 
-Every campaign gets a score:
+Every campaign gets a score in dollars: what one clip would earn **your page**.
 
 ```
-score = rate per 1K views
-      × room       (budget left ÷ clippers already in: crowded campaigns score low)
-      × floor      (views a clip needs before it pays anything: 2K is easy, 100K is not)
-      × freshness  (new campaigns still have budget and few clippers)
-      × fit        (sound-only, logo-only, gambling and AI-only campaigns are skipped or marked down)
+for each platform the campaign pays on:
+    take your page's real view counts there (a typical new page if you have no posts yet)
+    work out what each would have paid: views × rate, zero under the minimum payout, capped at the max
+    average them
+× the odds it gets approved
+× room   (budget left ÷ clippers already in)
+× fit    (sound, logo, application and draft-approval campaigns are marked down;
+          gambling sponsors, pools and AI-only briefs are skipped)
 ```
 
-The formula is in [`scripts/rank_campaigns.py`](scripts/rank_campaigns.py) if you want to tune it.
+The floor matters more than the rate. A $1 per 1K campaign with a $10 minimum pays nothing until
+a clip passes 10,000 views. A $2 campaign with a $1 minimum pays from 500. The math is in
+[`scripts/rank_campaigns.py`](scripts/rank_campaigns.py) if you want to tune it.
 
 ## How it finds moments
 
@@ -105,13 +116,18 @@ the clips and checks every one before handing them over.
 
 ## The money, honestly
 
-- Campaigns pay roughly **$0.50 to $2 per 1,000 views**. At $1.13 per 1K, $10K a month is about
-  9 million views a month.
-- Most campaigns only pay once a clip passes a floor (often 1K to 10K views) and cap what one clip
-  can earn (often $250 to $1,000).
-- Content Rewards takes a 10% fee and pays out in rounds about every 10 days.
-- Most clips get a few hundred views. A few take off. Volume and consistency matter more than any
-  single clip. Nothing here guarantees income.
+- Campaigns pay roughly **$1 to $3 per 1,000 views** (the median listing is $1.50). At $1.50 per
+  1K, $10K a month is about 7 million views a month.
+- A clip earns **nothing** until it passes the campaign's floor (often 500 to 10,000 views), and
+  there's a cap on what one clip can earn (often $125 to $500).
+- Many campaigns pay only for views from certain countries, and some pay Instagram by where your
+  followers live: nothing at all under 100 followers.
+- Every submission is reviewed. Broken rules (a missing hashtag, an exaggerated hook, the wrong
+  kind of page) get a clip rejected.
+- Content Rewards takes a 10% fee and pays out in rounds about every 10 days, to a Whop account.
+- A new page's posts mostly get a few hundred views. Expect a few dollars a clip at best in the
+  first month. A few take off. The pages that earn pick campaigns their views can clear, post
+  every day, and grow. Nothing here guarantees income.
 
 ## Don't get banned
 

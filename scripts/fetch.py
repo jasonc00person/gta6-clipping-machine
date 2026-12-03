@@ -74,11 +74,13 @@ def fetch_drive(work: Path, url: str, sid: str | None):
 
     dest = work / "video"
     dest.mkdir(parents=True, exist_ok=True)
+    # gdown 6 dropped the remaining_ok and fuzzy options, so pass only what every version takes.
     if "/folders/" in url:
-        paths = gdown.download_folder(url, output=str(dest), quiet=False, remaining_ok=True) or []
+        paths = gdown.download_folder(url, output=str(dest), quiet=False) or []
         files = [Path(p) for p in paths]
     else:
-        p = gdown.download(url, output=str(dest) + "/", quiet=False, fuzzy=True)
+        m = re.search(r"/d/([\w-]{20,})", url) or re.search(r"[?&]id=([\w-]{20,})", url)
+        p = gdown.download(id=m.group(1), output=str(dest) + "/", quiet=False) if m else gdown.download(url, output=str(dest) + "/", quiet=False)
         files = [Path(p)] if p else []
     if not files:
         die("Google Drive download failed. Is the link shared as 'Anyone with the link'?")

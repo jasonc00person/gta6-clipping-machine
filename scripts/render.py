@@ -48,6 +48,15 @@ def clamp(v, lo, hi):
 
 # ---------- layouts ----------
 
+def spots(clip: dict, hook_y: int, cap_y: int) -> dict:
+    """Where the text goes. A clip can move either line with "hook_y" / "cap_y" (0 to 1, top to bottom)."""
+    if clip.get("hook_y") is not None:
+        hook_y = int(H * float(clip["hook_y"]))
+    if clip.get("cap_y") is not None:
+        cap_y = int(H * float(clip["cap_y"]))
+    return {"hook_y": hook_y, "cap_y": cap_y}
+
+
 def layout(clip: dict, sw: int, sh: int) -> tuple[str, dict]:
     """ffmpeg filter from [vin] to [vl], plus where the text goes."""
     kind = clip.get("layout", "fit")
@@ -57,7 +66,7 @@ def layout(clip: dict, sw: int, sh: int) -> tuple[str, dict]:
         cw = min(sw, even(sh * 9 / 16))
         cx = int(clamp(sw * float(clip.get("x", 0.5)) - cw / 2, 0, sw - cw))
         f = f"[vin]crop={cw}:{sh}:{cx}:0,scale={W}:{H},setsar=1[vl]"
-        return f, {"hook_y": int(H * 0.30), "cap_y": int(H * 0.68)}
+        return f, spots(clip, int(H * 0.30), int(H * 0.68))
 
     if kind == "split":
         cam = clip.get("cam")
@@ -88,7 +97,7 @@ def layout(clip: dict, sw: int, sh: int) -> tuple[str, dict]:
              f"[c0]crop={cw}:{ch}:{cx}:{cy},scale={W}:{cam_h},setsar=1[cam];"
              f"[g0]crop={gw}:{gh}:{gx}:{gy},scale={W}:{game_h},setsar=1[game];"
              f"[cam][game]vstack=2[vl]")
-        return f, {"hook_y": cam_h, "cap_y": cam_h + int(game_h * 0.70)}
+        return f, spots(clip, cam_h, cam_h + int(game_h * 0.70))
 
     # fit
     fgw = even(W * clamp(zoom, 1.0, 1.8))
@@ -99,7 +108,9 @@ def layout(clip: dict, sw: int, sh: int) -> tuple[str, dict]:
          f"scale={W}:{H},eq=brightness=-0.12[bg];"
          f"[f0]scale={fgw}:{fgh},crop={min(fgw, W)}:{fgh}[fg];"
          f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[vl]")
-    return f, {"hook_y": top, "cap_y": top + fgh + 170}
+    if fgh >= H:  # vertical footage fills the frame: no bars to put the text on
+        return f, spots(clip, int(H * 0.16), int(H * 0.70))
+    return f, spots(clip, top, top + fgh + 170)
 
 
 # ---------- emoji ----------
@@ -240,11 +251,12 @@ class TextBlock:
                     x += im.width + self.size * 0.03
 
 
-def tiktok_box(img: Image.Image, block: TextBlock, text: str, center_y: int, max_w: int = 800):
-    """TikTok's 'background' text: black text on white boxes, one per line, merged into one shape."""
+def tiktok_box(img: Image.Image, block: TextBlock, text: str, center_y: int, max_w: int = 800) -> int:
+    """TikTok's 'background' text: black text on white boxes, one per line, merged into one shape.
+    Returns the y of the box's bottom edge."""
     lines = block.wrap(text, max_w)[:4]
     if not lines:
-        return
+        return center_y
     line_h = round(block.size * 1.28)
     pad_x = round(block.size * 0.42)
     total = line_h * len(lines)
@@ -267,6 +279,7 @@ def tiktok_box(img: Image.Image, block: TextBlock, text: str, center_y: int, max
     for i, (line, w) in enumerate(zip(lines, widths)):
         baseline = top + i * line_h + line_h / 2 + block.cap_h / 2
         block.draw_line(img, line, (W - w) / 2, baseline, fill=(0, 0, 0, 255))
+    return top + total
 
 
 def outline_text(img: Image.Image, block: TextBlock, text: str, center_y: int, max_w: int = 900):
@@ -286,6 +299,8 @@ class Painter:
         emoji = Emoji()
         self.hook = TextBlock(tiktok_font(58, "SemiBold"), emoji)
         self.cap = TextBlock(tiktok_font(66, "Bold"), emoji)
+        self.note = TextBlock(tiktok_font(44, "SemiBold"), emoji)
+        self.note_y = int(H * 0.12)  # where the paid-partnership line sits on a clip with no hook
         self.spots = spots
         self.logo = None
         if logo and logo.get("path"):
@@ -296,12 +311,14 @@ class Painter:
                 lw = int(logo.get("width", 220))
                 self.logo = (im.resize((lw, int(im.height * lw / im.width))), logo.get("corner", "top-right"))
 
-    def frame(self, hook: str | None, caption: str | None) -> Image.Image:
+    def frame(self, hook: str | None, caption: str | None, note: str | None = None) -> Image.Image:
         img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         if caption:
             outline_text(img, self.cap, caption, self.spots["cap_y"])
         if hook:
-            tiktok_box(img, self.hook, hook, self.spots["hook_y"])
+            self.note_y = tiktok_box(img, self.hook, hook, self.spots["hook_y"]) + 46
+        if note:  # the paid-partnership line: small, right under the hook, and it stays put when the hook goes
+            outline_text(img, self.note, note, self.note_y)
         if self.logo:
             lg, corner = self.logo
             m = 48
@@ -347,11 +364,14 @@ def chunks(words: list[dict], max_words: int = 4, max_chars: int = 22) -> list[d
 
 
 def overlay_track(out_dir: Path, painter: Painter, duration: float, caps: list[dict],
-                  hook: str | None, hook_secs: float | None) -> Path:
-    """Write one PNG per on-screen state and an ffconcat file that plays them on time."""
+                  hook: str | None, hook_secs: float | None,
+                  note: str | None = None, note_secs: float = 4.0) -> Path:
+    """Write one PNG per on-screen state and an ffconcat file that plays them on time.
+    note is a paid-partnership line shown for the first note_secs seconds."""
     out_dir.mkdir(parents=True, exist_ok=True)
     hook_end = duration if hook_secs is None else min(duration, float(hook_secs))
-    cuts = {0.0, duration, hook_end}
+    note_end = min(duration, float(note_secs)) if note else 0.0
+    cuts = {0.0, duration, hook_end, note_end}
     for c in caps:
         cuts.update((clamp(c["s"], 0, duration), clamp(c["e"], 0, duration)))
     cuts = sorted(cuts)
@@ -364,10 +384,11 @@ def overlay_track(out_dir: Path, painter: Painter, duration: float, caps: list[d
         mid = (a + b) / 2
         cap = next((c["t"] for c in caps if c["s"] <= mid < c["e"]), None)
         hk = hook if (hook and mid < hook_end) else None
-        key = (hk, cap)
+        nt = note if mid < note_end else None
+        key = (hk, cap, nt)
         if key not in cache:
             name = f"o{len(cache):04d}.png"
-            painter.frame(hk, cap).save(out_dir / name)
+            painter.frame(hk, cap, nt).save(out_dir / name)
             cache[key] = name
         entries.append((cache[key], b - a))
 

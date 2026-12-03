@@ -72,7 +72,7 @@ def main():
     print("  • Claude in Chrome extension, connected (for finding campaigns and reading briefs)")
     print("  • A Content Rewards account (contentrewards.com) and/or a Clipping account (clipping.net)")
     print("  • TikTok / YouTube / Instagram accounts to post from")
-    print("\n" + ("All good. Run /gta in Claude Code." if ok else "Fix the ✗ items above, then run this again."))
+    print("\n" + ("All good. Run /printer in Claude Code." if ok else "Fix the ✗ items above, then run this again."))
     sys.exit(0 if ok else 1)
 
 

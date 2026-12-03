@@ -129,7 +129,8 @@ def build(work: Path, clip: dict, campaign: dict, captions: bool):
         die(str(e))
     hook = clean(clip.get("hook") or "") or None
     painter = Painter(spots, campaign.get("logo"), work)
-    track = overlay_track(tmp, painter, duration, caps, hook, clip.get("hook_secs"))
+    track = overlay_track(tmp, painter, duration, caps, hook, clip.get("hook_secs"),
+                          clean(campaign.get("disclosure") or "") or None, campaign.get("disclosure_secs", 4))
 
     # pass 2: the video
     final = out_dir / f"{name}.mp4"
@@ -155,9 +156,10 @@ def build(work: Path, clip: dict, campaign: dict, captions: bool):
 
 
 def write_post(out_dir: Path, clip: dict, campaign: dict, duration: float, words: list[dict]):
-    tags = " ".join(campaign.get("hashtags", []))
-    mentions = " ".join(campaign.get("mentions", []))
-    caption = " ".join(x for x in [clip.get("caption", ""), tags, mentions] if x).strip()
+    # "caption_lead" opens every caption (the paid-partnership tags go first); the other tags close it
+    lead = campaign.get("caption_lead", "")
+    rest = " ".join(t for t in campaign.get("hashtags", []) + campaign.get("mentions", []) if t not in lead.split())
+    caption = " ".join(x for x in [lead, clip.get("caption", ""), rest] if x).strip()
     rules = campaign.get("rules", [])
     window = campaign.get("submit_window_minutes", 30)
     lines = [

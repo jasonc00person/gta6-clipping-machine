@@ -1,6 +1,6 @@
 ---
 name: submit-clips
-description: Submits posted clips to the clipping campaign (Content Rewards or Clipping.net) within its 30-minute window, and, when the user asks, posts the clips to TikTok, Instagram Reels and YouTube Shorts in their browser first. Logs every post and submission. Use for "submit my clips", "submit these links", "post my clips", "post and submit", or step 4 of /gta.
+description: Submits posted clips to the clipping campaign (Content Rewards or Clipping.net) within its 30-minute window, and, when the user asks, posts the clips to TikTok, Instagram Reels and YouTube Shorts in their browser first. Logs every post and submission. Use for "submit my clips", "submit these links", "post my clips", "post and submit", or step 5 of /printer.
 ---
 
 # Post and submit clips
@@ -11,9 +11,20 @@ Campaigns pay only for submitted links, and most want them **within 30 minutes o
 
 - **Default:** the user posts from their own phone or browser and gives you the links. Skip to step 5.
 - **The user asks you to post:** first show them, in chat, the exact list: each clip × platform,
-  the caption, the YouTube title, and whether to turn on the platform's paid-partnership /
-  branded-content label (campaign clips are paid promotion; platform rules say to disclose it,
-  most clippers don't; it's their call). Post only after a clear yes. One yes covers the list they saw.
+  the caption and the YouTube title. Post only after a clear yes. One yes covers the list they saw.
+- **`CLAUDE.local.md` holds a standing approval to post:** post what it covers, to the accounts
+  it names, without asking again.
+
+**Disclosure.** Campaign clips are paid promotion. Every clip carries it twice: an on-screen
+line for the first seconds (`"disclosure": "Paid partnership with <brand>"` in `campaign.json`)
+and a caption that opens with it (`"caption_lead": "#ad @brand"`). Both are built in by
+`make_clips.py`; check them on the preview and in `post.md`. The platform's own paid-partnership
+switch (TikTok "Branded content", Instagram "Paid partnership label") comes with an agreement to
+accept, so it stays off unless the user says to turn it on.
+
+**Pace.** At most 2 posts per platform per pass and 4 per platform per day, spaced out. A burst
+of uploads on a small account gets throttled, and each post's 30-minute submit window starts
+when it goes up. Hold the rest for a later slot.
 
 ## 1. Use the right browser profile
 
@@ -48,11 +59,13 @@ every upload, so it looks the same once posted. Re-run it after rebuilding a cli
 - `find` the hidden file input, then `file_upload` the `.upload.mp4`. Wait ~6 s for the editor:
   clicking the description too early makes select-all grab the whole page.
 - The description starts as the filename: click into it, select all, delete, type the caption.
-  Type hashtags one at a time, each followed by a space, so TikTok turns them into tags.
+  Typed text lands as plain text: the hashtag and @mention pickers don't open. Hashtags still
+  link once posted; check on the live post whether a required @mention did.
 - If TikTok asks to "turn on automatic content checks", that's an account setting: Cancel unless
   the user wants it.
 - Check the settings: "Who can see" = Everyone; "AI-generated content" off for real footage;
-  "Disclose post content" per the user's choice. Then Post.
+  "Disclose post content" off unless the user said to turn it on (ticking "Branded content"
+  accepts TikTok's Branded Content Policy). Then Post.
 - The link is on `tiktok.com/tiktokstudio/content` (`/@handle/video/<id>`).
 
 **Instagram** (`instagram.com` → Create → Post)
@@ -89,18 +102,40 @@ every upload, so it looks the same once posted. Re-run it after rebuilding a cli
    `contentrewards.com/c/submissions` (Pending count) at the end.
 5. Pop-ups such as "Join Reach's Discord" are optional account links: Not now / Skip for now,
    unless the user wants them.
+6. **A warning that the clip will earn $0** ("Under 100 followers, every view earns the lowest
+   rate, $0.00/1K") means exactly that: back out instead of confirming. Country-priced campaigns
+   pay Instagram by follower country. Leave the post up for the page's growth and log it with
+   `--status not_submitted`.
 
 If the user is submitting links they posted themselves, show them the list and get a yes before
 the final submit click.
 
 ## 6. Log and report
 
-Append each post to `work/<campaign>/submissions.json`:
-`{"clip": "<name>", "platform": "tiktok", "url": "<post link>", "posted_at": "<ISO>", "submitted_at": "<ISO>"}`.
+Log each post the moment it's up, and again when it's submitted:
+
+```bash
+uv run scripts/log_post.py work/<campaign> <clip> tiktok <post link> --posted now
+uv run scripts/log_post.py work/<campaign> <clip> tiktok <post link> --submitted now --status pending
+```
+
 Report a table (clip × platform with links), anything skipped or flagged (claims, failed
 submits), and close the tabs you opened.
+
+## 7. Check results (a day later, and at 3 and 7 days)
+
+```bash
+uv run scripts/check_views.py        # TikTok and YouTube, no login
+```
+
+- **Instagram**: open `instagram.com/<handle>/reels/` and read the play count on each tile, then
+  `log_post.py work/<campaign> <clip> instagram <link> --views N`.
+- **Approvals and earnings**: `contentrewards.com/c/submissions` lists every submission with its
+  status and what it earned. Log changes with `--status approved|rejected|paid --earned X`. Read
+  the reason on a rejection and fix the cause before making more for that campaign.
+- Then `uv run scripts/ledger.py` for the scoreboard. `rank_campaigns.py` reads it next time.
 
 Payouts: Content Rewards pays in rounds (about 7 days of earning + 3 days hold) to the Whop
 wallet, and only once Whop is connected on the Content Rewards account; most campaigns also
 need a minimum view count per clip and an approval. Clipping.net pays to PayPal or crypto after
-each cycle. Withdrawing is always the user's job.
+each cycle. Connecting a payout account and withdrawing are always the user's job.

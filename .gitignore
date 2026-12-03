@@ -1,5 +1,6 @@
-# your campaigns, footage and clips
+# your campaigns, footage and clips (the second line covers a git worktree's link to the main work folder)
 work/
+/work
 
 # local notes and settings
 CLAUDE.local.md
