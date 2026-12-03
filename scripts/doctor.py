@@ -8,7 +8,6 @@ Usage:
 """
 from __future__ import annotations
 
-import os
 import platform
 import shutil
 import subprocess
@@ -60,12 +59,6 @@ def main():
     except SystemExit:
         check("caption font", False, "set CLIP_FONT to any bold .ttf file")
 
-    chrome = {"mac": ["/Applications/Google Chrome.app"],
-              "windows": [rf"{os.environ.get(v, '')}\Google\Chrome\Application\chrome.exe"
-                          for v in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]}.get(OS, ["/opt/google/chrome/chrome"])
-    if not any(Path(c).exists() for c in chrome):
-        print("  • Google Chrome not found: only needed for animated promo shorts (make_promo.py)")
-
     free = shutil.disk_usage(ROOT).free / 1e9
     check(f"free disk space: {free:.0f} GB", free > 10, "free up space: stream footage is big (keep 10 GB+)")
 
@@ -79,7 +72,7 @@ def main():
     print("  • Claude in Chrome extension, connected (for finding campaigns and reading briefs)")
     print("  • A Content Rewards account (contentrewards.com) and/or a Clipping account (clipping.net)")
     print("  • TikTok / YouTube / Instagram accounts to post from")
-    print("\n" + ("All good. Run /printer in Claude Code." if ok else "Fix the ✗ items above, then run this again."))
+    print("\n" + ("All good. Run /gta in Claude Code." if ok else "Fix the ✗ items above, then run this again."))
     sys.exit(0 if ok else 1)
 
 

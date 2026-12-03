@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Checks and installs what Faceless Printer needs (ffmpeg, uv, a font, disk space) on Mac or Windows and confirms the Chrome extension is connected. Use for "setup", "install", "it doesn't work", or the first run of /printer.
+description: Checks and installs what the clipping machine needs (ffmpeg, uv, a font, disk space) on Mac or Windows and confirms the Chrome extension is connected. Use for "setup", "install", "it doesn't work", or the first run of /gta.
 ---
 
 # Setup
@@ -16,20 +16,3 @@ description: Checks and installs what Faceless Printer needs (ffmpeg, uv, a font
 4. Run doctor again until it ends with "All good".
 
 The first transcription downloads a speech model (0.5 to 1.6 GB). That's expected, once.
-
-5. Write `work/state/page.json` once the user says which accounts the page posts from: the
-   Chrome profile, each account's handle, link and follower count, and whether payouts are
-   connected. `rank_campaigns.py` and `/tick` read it.
-
-```json
-{
-  "page": "My Clip Page",
-  "browser": {"name": "Browser 1", "profile": "Clips"},
-  "accounts": {
-    "tiktok": {"handle": "myclippage", "url": "https://www.tiktok.com/@myclippage", "followers": 0},
-    "instagram": {"handle": "myclippage", "url": "https://www.instagram.com/myclippage/", "followers": 0},
-    "youtube": {"handle": "My Clip Page", "channel_id": "UC...", "followers": 0}
-  },
-  "content_rewards": {"account": "My Clip Page", "whop_connected": false}
-}
-```

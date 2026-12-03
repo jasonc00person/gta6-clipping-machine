@@ -1,6 +1,6 @@
 ---
 name: make-clips
-description: Turns a joined clipping campaign into ready-to-post 9:16 shorts. Reads the brief, downloads the campaign footage (Twitch/YouTube/Kick VODs, Drive/Dropbox folders), finds the best moments, cuts them with a native TikTok-style hook, and writes a posting sheet per clip. Use for "make clips", "clip this campaign", "clip this VOD", or step 4 of /printer.
+description: Turns a joined clipping campaign into ready-to-post 9:16 shorts. Reads the brief, downloads the campaign footage (Twitch/YouTube/Kick VODs, Drive/Dropbox folders), finds the best moments, cuts them with a native TikTok-style hook, and writes a posting sheet per clip. Use for "make clips", "clip this campaign", "clip this VOD", or step 2 of /gta.
 ---
 
 # Make clips for a campaign
@@ -29,8 +29,6 @@ sometimes a rules page (e.g. reachclipping.com/<name>): read those too. Write
   "footage_rules": "GTA 6 playthrough streams from Nov 19 on only",
   "hashtags": ["#AsianJeff"],
   "mentions": [],
-  "disclosure": "Paid partnership with AsianJeff",
-  "caption_lead": "#ad",
   "rules": [
     "AsianJeff is the main focus and shown positively",
     "No logos of any kind",
@@ -42,12 +40,6 @@ sometimes a rules page (e.g. reachclipping.com/<name>): read those too. Write
 ```
 
 `logo` is only for logo campaigns: `{"path": "refs/logo.png", "corner": "top-right", "width": 220}`.
-`disclosure` is a small on-screen line (white on a dark pill) under the hook for the first 4 seconds
-(`disclosure_secs` to change that) and `caption_lead` opens every caption: campaign clips are
-paid promotion, and briefs and the FTC want that said up front. Use the brief's own wording and
-required tags when it gives them (e.g. `"caption_lead": "#paidad @gocarvana"`).
-Write down `min_payout_usd` ÷ `rate_per_1k` × 1000: that's the views a clip needs before it pays
-a cent. If the page's posts don't get there (`uv run scripts/ledger.py`), say so before making clips.
 `rules` become the checklist in every post.md, so copy them faithfully and keep them short.
 
 ## 2. Get the footage
@@ -82,7 +74,7 @@ For marathon VODs over ~8 h, scan in `--range` chunks.
 ("Hit the floor! Stay down!") are the game, not the streamer. Only count words that are clearly
 the streamer talking to chat or reacting. When unsure, peek and check if his mouth moves.
 
-Pick 3 to 6 moments. A good streamer clip (the examples here are from a GTA 6 stream):
+Pick 3 to 6 moments. A good GTA clip:
 - has **one clear event** (crash, death, getting wasted or busted, losing money, a glitch, a wild NPC,
   hitting something, a plan going wrong) **and the streamer's own reaction is the entertainment**:
   a funny line, panic, disbelief;
@@ -116,17 +108,6 @@ Layouts:
 - `split`: facecam top, gameplay bottom. **Default for streamer campaigns** (they want the streamer visible).
 - `fit`: whole frame over a blurred background. For footage without a facecam, or when the action fills the frame.
 - `crop`: a 9:16 slice centred on `x`. For close-up action with no important UI at the edges.
-- `card`: the footage as a rounded card on a dark background, between the text at the top and the
-  apps' buttons at the bottom. **For app demos and screen recordings**, where the footage fills
-  the frame and any text on top would cover the app's own text. For a 16:9 recording with a phone
-  in the middle, cut the card to the phone with `crop_w` (its share of the width, e.g. 0.26) and
-  `x`. A whole phone screen comes out small, so also cut its height with `crop_h` and `y` (e.g.
-  0.6 to 0.8 of it) to where the action is, dropping the status bar: peek across the clip first,
-  since the app scrolls. Check the app's text reads at full size (open a frame, not just the preview).
-
-Footage with no sound (or only silence) gets a quiet synthesized bed automatically: a silent
-video does badly on every app. Footage with real sound is left alone. `"bed": false` turns it
-off for a clip, `"bed": true` adds it even under real sound (about 12 dB down).
 
 ## 5. Write plan.json
 
@@ -164,9 +145,6 @@ word's start/end: start ~0.2 s before the first word you keep, end ~0.5 s after 
     only: skin tones, flags and combined emoji don't render;
   - the voice: "bro really thought…", "not bro…", "bro is the only one who…", "no way he…",
     "the way he…", "lowkey…", "bro is so cooked". Never explain the joke or spoil the punchline;
-  - **say only what the clip shows.** No invented drama ("roasted", "destroyed", "exposed") when
-    it didn't happen: briefs ban exaggerated hooks and campaigns reject clips for it. Brand
-    campaigns usually want a plainer, positive line: read the brief's examples and match them;
   - e.g. "bro really thought he ran over a DOG 💀", "bro forgot gta 6 has a bank and lost
     EVERYTHING 😭", and for a huge creator "lacy is apart of the 0.002% to get the HAPPY ending 🥹".
 - `caption`: the post caption, same voice, short ("bro is cooked 😭 #gta6 #gta"). Campaign
@@ -174,10 +152,7 @@ word's start/end: start ~0.2 s before the first word you keep, end ~0.5 s after 
 - `captions`: `true` adds word-by-word speech captions (white with a black outline). Off by
   default: native clips usually carry just the hook. Turn on for dialogue-heavy clips.
 - Per-clip overrides: `layout`, `cam`, `zoom` (1.0 to 1.5, zooms the gameplay), `x` (crop),
-  `game_x` / `game_y` (where the split's gameplay crop centres), `hook_secs` (hide the hook after N s),
-  `hook_y` / `cap_y` (0 to 1, where the hook and the speech captions sit: move the hook to about
-  0.13 on `fit` or `crop` clips when it would cover a face), `crop_w` / `crop_h` / `y` (the
-  `card` layout's cut of the frame), `bed` (`"auto"`, `true` or `false`).
+  `game_x` / `game_y` (where the split's gameplay crop centres), `hook_secs` (hide the hook after N s).
 - `name` is a unique kebab-case title.
 
 ## 6. Build and check
@@ -189,7 +164,7 @@ uv run scripts/make_clips.py work/<campaign> --only jeff-vs-the-cops
 
 For every clip, **read `clips/<name>/preview.jpg`**: facecam framed (no half faces, no overlay
 junk), the gameplay showing the action, the hook readable and sitting on the seam, nothing
-important (a face above all) under the text, the disclosure line readable. With speech captions on, read the transcript at the bottom of
+important under the text. With speech captions on, read the transcript at the bottom of
 `post.md` for misheard names. Fix plan.json and rebuild
 with `--only`. Don't hand over a clip you haven't looked at.
 

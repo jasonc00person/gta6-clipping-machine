@@ -5,10 +5,6 @@ Layouts (all 1080x1920):
   split  the streamer's facecam on top, gameplay underneath. Needs "cam": [x, y, w, h] as fractions
          of the source frame (peek.py draws a grid to read them off).
   crop   a 9:16 slice of the frame, centred on "x" (0 = left edge, 1 = right edge). Most zoomed in.
-  card   the footage as a rounded card on a plain dark background, under the text and clear of the
-         apps' buttons. For screen recordings that fill the frame, where text on top would cover
-         the app's own text. "crop_w" / "crop_h" (shares of the frame) and "x" / "y" (their centre)
-         cut the card out of the frame, e.g. just the phone in a 16:9 recording.
 
 On-screen text copies TikTok's own text tool: TikTok Sans (bundled in assets/fonts, OFL licensed)
 in the "background" style, black text on white boxes that merge into one rounded shape, with emoji
@@ -32,12 +28,6 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from common import ROOT, find_font
 
 W, H = 1080, 1920
-APP_BOTTOM = 430      # TikTok's and Instagram's caption and buttons cover about this much at the bottom
-CARD_MAX_W = 760      # centred, so the card ends at x=920: clear of the buttons down the right edge
-NOTE_SIZE = 38        # the paid-partnership pill's text
-NOTE_GAP = 14         # between the hook box and the pill
-NOTE_TOP = int(H * 0.12) - 32   # the pill's top on a clip with no hook
-CARD_BG = (16, 18, 24)
 TIKTOK_SANS = ROOT / "assets" / "fonts" / "TikTokSans.ttf"
 EMOJI_FONTS = [
     "/System/Library/Fonts/Apple Color Emoji.ttc",
@@ -58,18 +48,8 @@ def clamp(v, lo, hi):
 
 # ---------- layouts ----------
 
-def spots(clip: dict, hook_y: int, cap_y: int) -> dict:
-    """Where the text goes. A clip can move either line with "hook_y" / "cap_y" (0 to 1, top to bottom)."""
-    if clip.get("hook_y") is not None:
-        hook_y = int(H * float(clip["hook_y"]))
-    if clip.get("cap_y") is not None:
-        cap_y = int(H * float(clip["cap_y"]))
-    return {"hook_y": hook_y, "cap_y": cap_y}
-
-
-def layout(clip: dict, sw: int, sh: int, note: str | None = None) -> tuple[str, dict]:
-    """ffmpeg filter from [vin] to [vl], plus where the text goes.
-    note: the paid-partnership line, when one will show (the card layout leaves room for it)."""
+def layout(clip: dict, sw: int, sh: int) -> tuple[str, dict]:
+    """ffmpeg filter from [vin] to [vl], plus where the text goes."""
     kind = clip.get("layout", "fit")
     zoom = float(clip.get("zoom", 1.0))
 
@@ -77,36 +57,7 @@ def layout(clip: dict, sw: int, sh: int, note: str | None = None) -> tuple[str, 
         cw = min(sw, even(sh * 9 / 16))
         cx = int(clamp(sw * float(clip.get("x", 0.5)) - cw / 2, 0, sw - cw))
         f = f"[vin]crop={cw}:{sh}:{cx}:0,scale={W}:{H},setsar=1[vl]"
-        return f, spots(clip, int(H * 0.30), int(H * 0.68))
-
-    if kind == "card":
-        cw = even(sw * clamp(float(clip.get("crop_w", 1.0)), 0.05, 1.0))
-        ch = even(sh * clamp(float(clip.get("crop_h", 1.0)), 0.05, 1.0))
-        cx = int(clamp(sw * float(clip.get("x", 0.5)) - cw / 2, 0, sw - cw))
-        cy = int(clamp(sh * float(clip.get("y", 0.5)) - ch / 2, 0, sh - ch))
-        sp = spots(clip, int(H * 0.13), 0)
-        # the card starts under the hook and the paid-partnership pill, and ends above the apps' buttons
-        hook = clean(clip.get("hook") or "")
-        note_h = note_height(note) if note else 0
-        if hook:
-            block = TextBlock(tiktok_font(58, "SemiBold"), Emoji())
-            top = tiktok_box(Image.new("RGBA", (W, H)), block, hook, sp["hook_y"]) + (NOTE_GAP + note_h if note_h else 0)
-        else:
-            top = NOTE_TOP + note_h if note_h else 120
-        top += 36
-        bottom = H - APP_BOTTOM
-        k = min(CARD_MAX_W / cw, (bottom - top) / ch)
-        w, h = even(cw * k), even(ch * k)
-        x0, y0 = (W - w) // 2, top + (bottom - top - h) // 2
-        bg = "0x" + "".join(f"{c:02x}" for c in CARD_BG)
-        f = (f"[vin]split=2[b0][f0];"
-             f"[b0]scale=108:192,drawbox=x=0:y=0:w=iw:h=ih:color={bg}:t=fill,scale={W}:{H},setsar=1[bg];"
-             f"[f0]crop={cw}:{ch}:{cx}:{cy},scale={w}:{h}:flags=lanczos,setsar=1[fg];"
-             f"[bg][fg]overlay={x0}:{y0},setsar=1[vl]")
-        if clip.get("cap_y") is None:
-            sp["cap_y"] = y0 + int(h * 0.75)
-        sp["card"] = (x0, y0, w, h)
-        return f, sp
+        return f, {"hook_y": int(H * 0.30), "cap_y": int(H * 0.68)}
 
     if kind == "split":
         cam = clip.get("cam")
@@ -137,7 +88,7 @@ def layout(clip: dict, sw: int, sh: int, note: str | None = None) -> tuple[str, 
              f"[c0]crop={cw}:{ch}:{cx}:{cy},scale={W}:{cam_h},setsar=1[cam];"
              f"[g0]crop={gw}:{gh}:{gx}:{gy},scale={W}:{game_h},setsar=1[game];"
              f"[cam][game]vstack=2[vl]")
-        return f, spots(clip, cam_h, cam_h + int(game_h * 0.70))
+        return f, {"hook_y": cam_h, "cap_y": cam_h + int(game_h * 0.70)}
 
     # fit
     fgw = even(W * clamp(zoom, 1.0, 1.8))
@@ -148,9 +99,7 @@ def layout(clip: dict, sw: int, sh: int, note: str | None = None) -> tuple[str, 
          f"scale={W}:{H},eq=brightness=-0.12[bg];"
          f"[f0]scale={fgw}:{fgh},crop={min(fgw, W)}:{fgh}[fg];"
          f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[vl]")
-    if fgh >= H:  # vertical footage fills the frame: no bars to put the text on
-        return f, spots(clip, int(H * 0.16), int(H * 0.70))
-    return f, spots(clip, top, top + fgh + 170)
+    return f, {"hook_y": top, "cap_y": top + fgh + 170}
 
 
 # ---------- emoji ----------
@@ -291,12 +240,11 @@ class TextBlock:
                     x += im.width + self.size * 0.03
 
 
-def tiktok_box(img: Image.Image, block: TextBlock, text: str, center_y: int, max_w: int = 800) -> int:
-    """TikTok's 'background' text: black text on white boxes, one per line, merged into one shape.
-    Returns the y of the box's bottom edge."""
+def tiktok_box(img: Image.Image, block: TextBlock, text: str, center_y: int, max_w: int = 800):
+    """TikTok's 'background' text: black text on white boxes, one per line, merged into one shape."""
     lines = block.wrap(text, max_w)[:4]
     if not lines:
-        return center_y
+        return
     line_h = round(block.size * 1.28)
     pad_x = round(block.size * 0.42)
     total = line_h * len(lines)
@@ -319,7 +267,6 @@ def tiktok_box(img: Image.Image, block: TextBlock, text: str, center_y: int, max
     for i, (line, w) in enumerate(zip(lines, widths)):
         baseline = top + i * line_h + line_h / 2 + block.cap_h / 2
         block.draw_line(img, line, (W - w) / 2, baseline, fill=(0, 0, 0, 255))
-    return top + total
 
 
 def outline_text(img: Image.Image, block: TextBlock, text: str, center_y: int, max_w: int = 900):
@@ -334,53 +281,12 @@ def outline_text(img: Image.Image, block: TextBlock, text: str, center_y: int, m
                         stroke=max(3, block.size // 14), stroke_fill=(0, 0, 0, 255))
 
 
-def note_height(text: str, max_w: int = 860) -> int:
-    """How tall the paid-partnership pill comes out (one line, or two for a long one)."""
-    block = TextBlock(tiktok_font(NOTE_SIZE, "SemiBold"), Emoji())
-    lines = len(block.wrap(text, max_w)[:2])
-    return round(NOTE_SIZE * 1.25) * lines + 2 * round(NOTE_SIZE * 0.22) if lines else 0
-
-
-def note_pill(img: Image.Image, block: TextBlock, text: str, top: int, max_w: int = 860):
-    """Small white text on a dark, see-through rounded pill: reads on any footage.
-    Used for the paid-partnership line, which is a legal disclosure. It hangs from its top,
-    so a second line grows downward and never into the hook above it."""
-    lines = block.wrap(text, max_w)[:2]
-    if not lines:
-        return
-    line_h = round(block.size * 1.25)
-    pad_x, pad_y = round(block.size * 0.55), round(block.size * 0.22)
-    widths = [block.width(l) for l in lines]
-    bw, bh = max(widths) + 2 * pad_x, line_h * len(lines) + 2 * pad_y
-    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(layer).rounded_rectangle(((W - bw) / 2, top, (W + bw) / 2, top + bh),
-                                            radius=min(bh / 2, block.size * 0.8), fill=(0, 0, 0, 175))
-    for i, (line, w) in enumerate(zip(lines, widths)):
-        baseline = top + pad_y + i * line_h + line_h / 2 + block.cap_h / 2
-        block.draw_line(layer, line, (W - w) / 2, baseline, fill=(255, 255, 255, 255))
-    img.alpha_composite(layer)
-
-
-def card_matte(card: tuple, radius: int = 40) -> Image.Image:
-    """The card layout's background with a rounded hole where the footage shows through."""
-    x0, y0, w, h = card
-    hole = Image.new("L", (W * 2, H * 2), 255)
-    ImageDraw.Draw(hole).rounded_rectangle((x0 * 2, y0 * 2, (x0 + w) * 2 - 1, (y0 + h) * 2 - 1),
-                                           radius=radius * 2, fill=0)
-    matte = Image.new("RGBA", (W, H), (*CARD_BG, 255))
-    matte.putalpha(hole.resize((W, H), Image.LANCZOS))
-    return matte
-
-
 class Painter:
     def __init__(self, spots: dict, logo: dict | None, work: Path):
         emoji = Emoji()
         self.hook = TextBlock(tiktok_font(58, "SemiBold"), emoji)
         self.cap = TextBlock(tiktok_font(66, "Bold"), emoji)
-        self.note = TextBlock(tiktok_font(NOTE_SIZE, "SemiBold"), emoji)
-        self.note_top = NOTE_TOP  # where the paid-partnership line sits on a clip with no hook
         self.spots = spots
-        self.matte = card_matte(spots["card"]) if spots.get("card") else None
         self.logo = None
         if logo and logo.get("path"):
             lp = Path(logo["path"])
@@ -390,14 +296,12 @@ class Painter:
                 lw = int(logo.get("width", 220))
                 self.logo = (im.resize((lw, int(im.height * lw / im.width))), logo.get("corner", "top-right"))
 
-    def frame(self, hook: str | None, caption: str | None, note: str | None = None) -> Image.Image:
-        img = self.matte.copy() if self.matte else Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    def frame(self, hook: str | None, caption: str | None) -> Image.Image:
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         if caption:
             outline_text(img, self.cap, caption, self.spots["cap_y"])
         if hook:
-            self.note_top = tiktok_box(img, self.hook, hook, self.spots["hook_y"]) + NOTE_GAP
-        if note:  # the paid-partnership line: small, right under the hook, and it stays put when the hook goes
-            note_pill(img, self.note, note, self.note_top)
+            tiktok_box(img, self.hook, hook, self.spots["hook_y"])
         if self.logo:
             lg, corner = self.logo
             m = 48
@@ -443,14 +347,11 @@ def chunks(words: list[dict], max_words: int = 4, max_chars: int = 22) -> list[d
 
 
 def overlay_track(out_dir: Path, painter: Painter, duration: float, caps: list[dict],
-                  hook: str | None, hook_secs: float | None,
-                  note: str | None = None, note_secs: float = 4.0) -> Path:
-    """Write one PNG per on-screen state and an ffconcat file that plays them on time.
-    note is a paid-partnership line shown for the first note_secs seconds."""
+                  hook: str | None, hook_secs: float | None) -> Path:
+    """Write one PNG per on-screen state and an ffconcat file that plays them on time."""
     out_dir.mkdir(parents=True, exist_ok=True)
     hook_end = duration if hook_secs is None else min(duration, float(hook_secs))
-    note_end = min(duration, float(note_secs)) if note else 0.0
-    cuts = {0.0, duration, hook_end, note_end}
+    cuts = {0.0, duration, hook_end}
     for c in caps:
         cuts.update((clamp(c["s"], 0, duration), clamp(c["e"], 0, duration)))
     cuts = sorted(cuts)
@@ -463,11 +364,10 @@ def overlay_track(out_dir: Path, painter: Painter, duration: float, caps: list[d
         mid = (a + b) / 2
         cap = next((c["t"] for c in caps if c["s"] <= mid < c["e"]), None)
         hk = hook if (hook and mid < hook_end) else None
-        nt = note if mid < note_end else None
-        key = (hk, cap, nt)
+        key = (hk, cap)
         if key not in cache:
             name = f"o{len(cache):04d}.png"
-            painter.frame(hk, cap, nt).save(out_dir / name)
+            painter.frame(hk, cap).save(out_dir / name)
             cache[key] = name
         entries.append((cache[key], b - a))
 
