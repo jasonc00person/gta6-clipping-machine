@@ -197,24 +197,37 @@ def render(spec: dict, movie: Movie):
         lab_s.append(max(40, s))
         lab_w.append(text_width(labels[i], lab_s[-1], "Bold"))
 
-    # at the smallest scale the scale loop below allows, a bar can be too short to hold its label
-    # inside yet too long for the label and value to fit after it. A label that meets that in the
-    # race is cut shorter until it never does
+    # the scale loop below shrinks the bars when a label that sits after its bar would run past
+    # the edge, but never below a floor. Stopped by that floor, a bar can be too short to hold its
+    # label inside yet too long for the label and value to fit after it. A label that meets that
+    # in the race is cut shorter until it never does
     lead_len = room - 16 - widest_val
     bar_full = at * lead_len / np.maximum(at.max(axis=0), 1e-9)                     # n x len(grid)
-    vw_max = [text_width(show(vals[i].max()), ts, "SemiBold") for i in range(n)]
+    vw_max = np.array([text_width(show(vals[i].max()), ts, "SemiBold") for i in range(n)])[:, None]
+    on_screen = rank < top
+
+    def stuck() -> np.ndarray:
+        """n x len(grid): where a bar's label fits neither inside nor after it, at the scale
+        (a share of full) the scale loop settles on at that moment."""
+        lw = np.array(lab_w)[:, None]
+        after = room - 34 - lw - vw_max                    # the longest bar with room after it
+        low = np.maximum(0.5, (lw[leader, 0] + 64) / lead_len)
+        scale = np.ones(bar_full.shape[1])
+        for _ in range(4):
+            ln = bar_full * scale
+            over = on_screen & (ln < lw + 60) & (ln > after)
+            want = np.where(over, after / np.maximum(bar_full, 1e-9), np.inf).min(axis=0)
+            scale = np.maximum(np.minimum(scale, want), low)
+        ln = bar_full * scale
+        return on_screen & (ln < lw + 60) & (ln > after + 0.5)
+
     was_cut = set()
     again = True
     while again:
         again = False
-        low = np.maximum(0.5, (np.array(lab_w)[leader] + 64) / lead_len)              # the scale's floor
+        bad = stuck().any(axis=1)
         for i in range(n):
-            vis_i = rank[i] < top
-            seen, lo = bar_full[i][vis_i], low[vis_i]
-            # tested at the scale's floor: another bar can pull the scale down to it, and a label
-            # that fits inside its bar at full scale no longer does there
-            while len(labels[i]) > 4 and np.any((lo * seen < lab_w[i] + 60)
-                                                & (lo * seen > room - 34 - lab_w[i] - vw_max[i])):
+            if bad[i] and len(labels[i]) > 4:
                 labels[i] = labels[i][:-2].rstrip(" …") + "…"
                 lab_w[i] = text_width(labels[i], lab_s[i], "Bold")
                 was_cut.add(i)

@@ -170,7 +170,7 @@ def render(spec: dict, movie: Movie):
         if loser in low and winner not in low:
             raise ValueError(f"versus: end_line names {loser!r}, but the numbers make it "
                              f"{score[0]} : {score[1]} for {winner!r}")
-    elif re.search(r"\bwins?\b", low) and any(n in low for n in names):   # the word, not 'winter'
+    elif re.search(r"\b(win|wins|winner|winners|winning|won)\b", low) and any(n in low for n in names):  # not 'winter'
         raise ValueError(f"versus: end_line {end_line!r} names a winner, but the numbers make it "
                          f"{score[0]} : {score[1]}, a draw")
     end_lines, end_size = fit_lines(end_line, 68, 44, 840, "Black", 52)
