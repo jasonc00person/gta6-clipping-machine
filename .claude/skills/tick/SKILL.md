@@ -44,16 +44,20 @@ its `campaign.json` to park it until the cause is fixed.
 
 ## 2. One job: the first that applies
 
+Submitting and posting are quick. After either one, carry on down the list and do one more
+job (make, original or scout), so a pass that posts still builds the queue.
+
 1. **Submit.** A post is up, not submitted, and its 30-minute window is open: submit it now.
    Posts logged with status `not_submitted` were left out on purpose: leave them. Posts from
    `work/originals` (status `original`) are the page's own videos: there is nothing to submit.
 2. **Post.** The ledger shows clips waiting, it's between 7:00 and 23:00 local time, and the
    pace allows it: fewer than 4 posts on that platform in the last 24 hours and none in the
-   last 2 hours (`posted_last_24h` and `last_post_at` in the ledger). Post at most 2 clips per
-   platform, and never more than 4 minus that platform's `posted_last_24h`
-   (`/submit-clips`), submit inside the window, log each one as it goes up. Check `preview.jpg`
-   and the `post.md` checklist first: a clip that breaks a campaign rule doesn't go up. When
-   campaign clips and originals both wait, post one of each rather than two of a kind.
+   last 2 hours (`posted_last_24h` and `last_post_at` in the ledger). Post 1 clip per platform
+   per pass (`/submit-clips`): two posts a minute apart on one platform left the second at 0
+   views on both TikTok and Instagram. Submit inside the window, log each one as it goes up.
+   Check `preview.jpg` and the `post.md` checklist first: a clip that breaks a campaign rule
+   doesn't go up. When campaign clips and originals both wait, alternate: a different kind
+   on each platform this pass, the other kind next pass.
 3. **Make.** A joined campaign with footage has fewer than 2 clips waiting: `/make-clips`,
    3 to 6 clips. Only for a campaign this page can get paid on: its `min_views` is within reach
    of the page's posts on at least one platform (the per-platform view lists in the ledger), and

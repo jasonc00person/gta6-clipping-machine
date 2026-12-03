@@ -22,9 +22,10 @@ and a caption that opens with it (`"caption_lead": "#ad @brand"`). Both are buil
 switch (TikTok "Branded content", Instagram "Paid partnership label") comes with an agreement to
 accept, so it stays off unless the user says to turn it on.
 
-**Pace.** At most 2 posts per platform per pass and 4 per platform per day, spaced out. A burst
-of uploads on a small account gets throttled, and each post's 30-minute submit window starts
-when it goes up. Hold the rest for a later slot.
+**Pace.** At most 4 posts per platform per day, and never two on one platform inside 30
+minutes. A burst of uploads on a small account gets throttled: of two posts a minute apart,
+the second got 0 views on both TikTok and Instagram. Each post's 30-minute submit window
+starts when it goes up. Hold the rest for a later slot.
 
 ## 1. Use the right browser profile
 
