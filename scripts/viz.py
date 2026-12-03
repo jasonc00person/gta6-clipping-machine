@@ -323,9 +323,23 @@ class Movie:
         if img.size != (W, H):
             img = img.resize((W, H), Image.LANCZOS)
         data = img.convert("RGB").tobytes()
-        for _ in range(1 + round(hold * self.fps)):
-            self.proc.stdin.write(data)
-            self.n += 1
+        try:
+            for _ in range(1 + round(hold * self.fps)):
+                self.proc.stdin.write(data)
+                self.n += 1
+        except BrokenPipeError:
+            die(f"{self.name}: ffmpeg stopped while taking frames")
+
+    def abort(self):
+        """Stop a render that failed, leaving no half-made files behind."""
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        self.proc.kill()
+        self.proc.wait()
+        for f in (self._silent, self.out_dir / "_sound.wav"):
+            f.unlink(missing_ok=True)
 
     def close(self) -> float:
         self.proc.stdin.close()

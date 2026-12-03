@@ -58,9 +58,13 @@ every upload, so it looks the same once posted. Re-run it after rebuilding a cli
 **TikTok** (`tiktok.com/tiktokstudio/upload`)
 - `find` the hidden file input, then `file_upload` the `.upload.mp4`. Wait ~6 s for the editor:
   clicking the description too early makes select-all grab the whole page.
-- The description starts as the filename: click into it, select all, delete, type the caption.
-  Typed text lands as plain text: the hashtag and @mention pickers don't open. Hashtags still
-  link once posted; check on the live post whether a required @mention did.
+- The caption starts as the filename: click into it, select all, delete. Then build the caption
+  in order. Plain words: type them. Every hashtag and @mention: click **# Hashtags** or
+  **@ Mention** under the box, type the name without the symbol, wait for the list, and click
+  the exact suggestion (for a mention, check the handle under the name). The linked ones turn
+  bold. A typed `#tag` or `@name` stays plain text and does not link on the live post.
+- To fix a caption on a live post: TikTok Studio → Posts → the pencil on that post (once a day,
+  within 7 days). The edit shows "Under review" for a minute or so.
 - If TikTok asks to "turn on automatic content checks", that's an account setting: Cancel unless
   the user wants it.
 - Check the settings: "Who can see" = Everyone; "AI-generated content" off for real footage;
@@ -118,6 +122,10 @@ Log each post the moment it's up, and again when it's submitted:
 uv run scripts/log_post.py work/<campaign> <clip> tiktok <post link> --posted now
 uv run scripts/log_post.py work/<campaign> <clip> tiktok <post link> --submitted now --status pending
 ```
+
+The page's own videos (`work/originals`) are posted the same way, share the same pace, carry no
+disclosure, and are never submitted. They are drawn charts, so the AI-content label stays off
+and YouTube's "Altered content" is No. Log them with `--posted now --status original`.
 
 Report a table (clip × platform with links), anything skipped or flagged (claims, failed
 submits), and close the tabs you opened.

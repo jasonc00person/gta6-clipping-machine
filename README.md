@@ -20,6 +20,9 @@ of their footage. This does the boring parts for you:
    links** to the campaign inside its 30-minute window.
 6. **Keeps score.** Every post is logged. It reads the view counts back, tracks approvals and
    payouts, and uses your page's real numbers to pick the next campaign.
+7. **Makes your page's own videos.** Short number-and-scale videos drawn entirely in code (how
+   many folds until paper reaches the Moon?), with sound, in seconds, for free. A new page's clips
+   rarely reach a campaign's payout floor; originals are how the page grows until they do.
 
 Posting is your call: post the clips yourself and hand Claude the links, or ask it to post them in
 your browser after you approve every caption. Use a separate Chrome profile for your clipping
@@ -73,6 +76,7 @@ The first run checks your setup and tells you how to fix anything missing.
 | `/printer` | The whole loop, start to finish |
 | `/find-campaigns` | Scout every campaign, rank them for your page, recommend one |
 | `/make-clips` | Footage → moments → finished clips + posting sheets |
+| `/make-originals` | Your page's own videos, drawn in code: idea, checked numbers, render |
 | `/submit-clips` | Post your clips (only if you ask), submit the links, check results |
 | `/tick` | One unattended pass, for scheduled runs |
 | `/setup` | Check and install what's needed |

@@ -1,12 +1,14 @@
 # Faceless Printer
 
-A Claude Code project that runs a faceless content page for money. Today that means clipping:
-it finds paying clipping campaigns, cuts the campaign's footage into short vertical clips, posts
-them, submits the links, then reads its own view counts and payouts to decide what to make next.
+A Claude Code project that runs a faceless content page for money. Two lanes. Clipping: it finds
+paying clipping campaigns, cuts the campaign's footage into short vertical clips, posts them,
+submits the links, then reads its own view counts and payouts to decide what to make next.
+Originals: the page's own short videos, drawn in code, which grow the page so its clips clear
+more payout floors.
 
 Start with `/printer`. The steps are also separate skills: `/setup`, `/find-campaigns`,
-`/make-clips`, `/submit-clips`, and `/tick` (one unattended pass, for scheduled runs). All in
-`.claude/skills/`.
+`/make-clips`, `/make-originals`, `/submit-clips`, and `/tick` (one unattended pass, for
+scheduled runs). All in `.claude/skills/`.
 
 ## Layout
 
@@ -19,6 +21,8 @@ Start with `/printer`. The steps are also separate skills: `/setup`, `/find-camp
     + loudness spikes, transcribed. `peek.py`: frames to look at.
   - `make_clips.py`: plan.json to finished clips. `upload_copies.py`: sub-10 MB copies for browser uploads.
     `render.py`, `media.py`, `asr.py`, `common.py`: helpers.
+  - `make_original.py`: the page's own videos, drawn in code from `work/originals/plan.json`.
+    `viz.py` is the drawing and sound kit, each `viz_<template>.py` one kind of video.
   - `log_post.py`: records a post, a submission, a view count or a payout. `check_views.py`: reads
     public view counts. `ledger.py`: the scoreboard.
 - `work/`: everything per user and per campaign (gitignored).
@@ -27,6 +31,8 @@ Start with `/printer`. The steps are also separate skills: `/setup`, `/find-camp
   - `work/scout/<date>.json`: scouted campaigns, `.ranked.json` next to it.
   - `work/<campaign>/`: `campaign.json`, `sources.json`, `audio/`, `video/`, `moments/`, `sheets/`,
     `plan.json`, `clips/<name>/{<name>.mp4, preview.jpg, cover.jpg, post.md}`, `submissions.json`.
+  - `work/originals/`: the page's own videos. Same shape as a campaign folder (`plan.json`,
+    `campaign.json` with `"kind": "original"`, `clips/`), nothing to submit.
 - `CLAUDE.local.md` (gitignored): the user's standing approvals and anything else about their page.
 
 ## Rules
@@ -73,8 +79,17 @@ Start with `/printer`. The steps are also separate skills: `/setup`, `/find-camp
 - On-screen text is drawn with Pillow and overlaid, so any ffmpeg build works.
 - `check_views.py` reads TikTok and YouTube without a login. Instagram needs the browser: open
   `instagram.com/<handle>/reels/` and read the counts off the grid.
-- TikTok Studio's description box takes typed text as plain text: the @mention and hashtag
-  pickers don't open for typed input. Check the live post to see whether a mention linked.
+- TikTok Studio's caption box takes typed text as plain text: a typed `#tag` or `@name` does
+  not link on the live post, so the hashtag does nothing and a campaign's required mention is
+  missing. Add each one with the box's own **# Hashtags** and **@ Mention** buttons (click the
+  button, type the name without the symbol, click the right suggestion) and type the rest in
+  between. A live post's caption can be fixed the same way from TikTok Studio → Posts → the
+  pencil: once a day, within 7 days of posting.
+- TikTok says per post why it stopped showing it: TikTok Studio → Posts → the analytics icon
+  (`/tiktokstudio/analytics/<video id>`) gives average watch time, where viewers leave, and a
+  banner when a video "is not eligible for recommendation in the For You feed". Game violence
+  got two of three clips flagged that way on one page. A flagged video gets almost no views
+  whatever the hook.
 - TikTok's "Branded content" switch and Instagram's paid-partnership label both come with an
   agreement to accept. That's the user's call: without their yes, leave them off and rely on the
   on-screen line and `#ad` in the caption.
@@ -98,3 +113,7 @@ Start with `/printer`. The steps are also separate skills: `/setup`, `/find-camp
 - One agency often runs many campaigns in one niche, and some let a single themed page post for
   all of them. `scout.py` ends with the agencies holding the most unpaid budget. One themed page
   per niche beats one general page.
+- Watch time decides reach before anything else does. On one small page the best TikTok held
+  viewers 12 seconds on average and got nearly all its views from For You; the worst lost them
+  by second 2 and stopped at 85 views. A clip that opens on a logo, a title card or a slow
+  establishing shot is dead on arrival: the first frame has to be the thing itself.

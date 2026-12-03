@@ -101,6 +101,8 @@ def main():
     plan = load(work / "plan.json") or die(f"no plan.json in {work}")
     campaign = load(work / "campaign.json", {})
     clips = plan.get("clips", [])
+    if any(not c.get("name") for c in clips):
+        die("plan.json: every clip needs a name")
     if a.only:
         clips = [c for c in clips if c["name"] == a.only] or die(f"no clip named '{a.only}' in plan.json")
     names = [c["name"] for c in clips]
@@ -115,8 +117,19 @@ def main():
         started = time.time()
         out_dir = work / "clips" / c["name"]
         movie = Movie(out_dir, c["name"])
-        importlib.import_module(f"viz_{c['template']}").render(c, movie)
-        duration = movie.close()
+        try:
+            importlib.import_module(f"viz_{c['template']}").render(c, movie)
+            duration = movie.close()
+        except BaseException as e:
+            # no half-made file, and no older render of a plan entry that no longer draws:
+            # a finished mp4 in clips/ is what puts a clip in the posting queue
+            movie.abort()
+            for stale in (movie.final, movie.final.with_suffix(".upload.mp4")):
+                stale.unlink(missing_ok=True)
+            if isinstance(e, (SystemExit, KeyboardInterrupt)):
+                raise
+            die(f"clip '{c['name']}' ({c['template']}): {type(e).__name__}: {e}. "
+                f"Check its settings against --templates.")
         write_post(out_dir, c, campaign, duration)
         print(f"  ✓ {movie.final.relative_to(work)}  ({duration:.1f}s, {c['template']}, "
               f"drawn in {time.time() - started:.0f}s)")

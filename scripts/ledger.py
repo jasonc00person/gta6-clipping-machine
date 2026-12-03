@@ -62,8 +62,14 @@ def collect() -> list[dict]:
     posts = []
     for path in sorted(WORK.glob("*/submissions.json")):
         campaign = load(path.parent / "campaign.json", {}) or {}
+        # the page's own videos (make_original.py): no campaign behind them, and each has a template
+        templates = {c.get("name"): c.get("template")
+                     for c in (load(path.parent / "plan.json", {}) or {}).get("clips", [])
+                     } if campaign.get("kind") == "original" else None
         for p in (load(path, {}) or {}).get("posts", []):
             row = {"campaign": path.parent.name, "campaign_title": campaign.get("title"), **p}
+            if templates is not None:
+                row["original"], row["template"] = True, templates.get(p.get("clip"))
             for name, hours in AGES.items():
                 row[f"views_{name}"] = at_age(p, hours)
             posts.append(row)
@@ -105,8 +111,9 @@ def build() -> dict:
     by_platform = {}
     for plat in sorted({p["platform"] for p in posts}):
         mine = [p for p in posts if p["platform"] == plat]
-        # only posts at least a day old say what a post gets; younger ones are still climbing
-        views = [p["views"] for p in mine if p.get("views") is not None
+        # only posts at least a day old say what a post gets; younger ones are still climbing.
+        # The page's own videos are left out: they don't say what a campaign clip would get.
+        views = [p["views"] for p in mine if p.get("views") is not None and not p.get("original")
                  and (when(p.get("posted_at")) or when(p.get("submitted_at")) or now) <= now.replace(microsecond=0)
                  and (now - (when(p.get("posted_at")) or when(p.get("submitted_at")) or now)).total_seconds() >= 86400]
         by_platform[plat] = {
@@ -116,6 +123,10 @@ def build() -> dict:
             "best_views": max(views) if views else None,
             "share_over_1k": round(sum(v >= 1000 for v in views) / len(views), 2) if views else None,
         }
+    originals = {}
+    for p in posts:
+        if p.get("original") and p.get("views") is not None:
+            originals.setdefault(p.get("template") or "?", {}).setdefault(p["platform"], []).append(p["views"])
     by_campaign = {}
     for p in posts:
         c = by_campaign.setdefault(p["campaign"], {"title": p.get("campaign_title"), "posts": 0, "submitted": 0,
@@ -138,6 +149,8 @@ def build() -> dict:
         },
         "by_platform": by_platform,
         "by_campaign": by_campaign,
+        "originals_by_template": {t: {plat: sorted(v) for plat, v in sorted(plats.items())}
+                                  for t, plats in sorted(originals.items())},
         "posted_last_24h": recent,
         "last_post_at": last,
         "queue": queue(posts),
@@ -166,6 +179,8 @@ def main():
     for name, c in led["by_campaign"].items():
         print(f"  {name:<24} {c['posts']} posts, {c['submitted']} submitted, {c['approved']} approved, "
               f"{c['views']:,} views, ${c['earned']:.2f}")
+    for tpl, plats in led["originals_by_template"].items():
+        print(f"  originals / {tpl:<12} " + "  ".join(f"{plat} {v}" for plat, v in plats.items()))
     print("posted in the last 24 h: " + (", ".join(f"{p} {n}" for p, n in led["posted_last_24h"].items()) or "nothing"))
     for q in led["queue"]:
         print(f"  waiting: {q['campaign']} / {q['clip']} -> {', '.join(q['platforms'])}")

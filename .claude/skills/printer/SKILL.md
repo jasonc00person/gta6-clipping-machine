@@ -1,6 +1,6 @@
 ---
 name: printer
-description: Runs the whole Faceless Printer loop. Checks what the page's posts earned, finds the clipping campaigns that would actually pay this page, makes ready-to-post shorts from the campaign's footage, posts them, and submits the links. Use when the user types /printer, "run the printer", "run the machine", "start clipping", or "make me money with clipping".
+description: Runs the whole Faceless Printer loop. Checks what the page's posts earned, finds the clipping campaigns that would actually pay this page, makes ready-to-post shorts from the campaign's footage, posts them, and submits the links, and makes the page's own videos to grow it. Use when the user types /printer, "run the printer", "run the machine", "start clipping", or "make me money with clipping".
 ---
 
 # The Faceless Printer loop
@@ -23,6 +23,9 @@ Run these in order. Each one is its own skill and can also be run alone.
    and gives you the links, or asks you to post them in the browser after approving the captions
    (or `CLAUDE.local.md` pre-approves posting). Either way the links go in within the campaign's
    window (usually 30 min) and every post gets logged.
+6. **Originals** (any time, and whenever no campaign is worth clipping): `/make-originals`. The
+   page's own videos, drawn in code. They pay nothing directly; they grow the page, and a bigger
+   page clears more campaigns' payout floors.
 
 Keep the user in the loop at the decision points (which campaign, which moments if they want a
 say, final submit) and move fast everywhere else. Tell them in a line what's happening at each

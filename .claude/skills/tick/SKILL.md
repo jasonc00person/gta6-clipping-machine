@@ -1,6 +1,6 @@
 ---
 name: tick
-description: One unattended pass of Faceless Printer. Checks plan usage, updates the scoreboard, does the single most valuable next job inside the user's standing approvals (submit, post waiting clips, make clips, or scout), and leaves a handoff note for the next pass. Use for scheduled runs, "/tick", "run a pass", or "keep the printer running".
+description: One unattended pass of Faceless Printer. Checks plan usage, updates the scoreboard, does the single most valuable next job inside the user's standing approvals (submit, post waiting clips, make clips, make the page's own videos, or scout), and leaves a handoff note for the next pass. Use for scheduled runs, "/tick", "run a pass", or "keep the printer running".
 ---
 
 # One pass
@@ -32,29 +32,40 @@ Then in the browser (the page's profile, see `/submit-clips` step 1): Instagram 
 with `log_post.py` and run `ledger.py` again. Skip the browser part if the last pass did it
 under 6 hours ago.
 
+In the same browser visit, open TikTok Studio → Posts and the analytics of each post under a week
+old (`tiktok.com/tiktokstudio/analytics/<video id>`). Two things matter there. A notice that the
+video "is not eligible for recommendation in the For You feed": log it on the post with `--note`,
+and stop making that kind of video (two flagged posts of one kind is the limit). And the average
+watch time: when most viewers leave in the first two seconds, the opening frame is the problem,
+not the topic. Put both in the handoff's scoreboard.
+
 Read every rejection reason. Two rejections on a campaign for the same reason: set `status` in
 its `campaign.json` to park it until the cause is fixed.
 
 ## 2. One job: the first that applies
 
 1. **Submit.** A post is up, not submitted, and its 30-minute window is open: submit it now.
-   Posts logged with status `not_submitted` were left out on purpose: leave them.
+   Posts logged with status `not_submitted` were left out on purpose: leave them. Posts from
+   `work/originals` (status `original`) are the page's own videos: there is nothing to submit.
 2. **Post.** The ledger shows clips waiting, it's between 7:00 and 23:00 local time, and the
    pace allows it: fewer than 4 posts on that platform in the last 24 hours and none in the
    last 2 hours (`posted_last_24h` and `last_post_at` in the ledger). Post at most 2 clips per
    platform, and never more than 4 minus that platform's `posted_last_24h`
    (`/submit-clips`), submit inside the window, log each one as it goes up. Check `preview.jpg`
-   and the `post.md` checklist first: a clip that breaks a campaign rule doesn't go up.
+   and the `post.md` checklist first: a clip that breaks a campaign rule doesn't go up. When
+   campaign clips and originals both wait, post one of each rather than two of a kind.
 3. **Make.** A joined campaign with footage has fewer than 2 clips waiting: `/make-clips`,
    3 to 6 clips. Only for a campaign this page can get paid on: its `min_views` is within reach
    of the page's posts on at least one platform (the per-platform view lists in the ledger), and
    the page is the kind of page its brief allows. Park the others with the reason. With several
    to choose from, take the one `rank_campaigns.py` scores highest.
-4. **Scout.** No joined campaign is worth making clips for, or the newest scout file is over
+4. **Original.** Fewer than 2 originals wait in the queue: `/make-originals`, two videos on
+   two different templates. These grow the page; they need no campaign and no footage.
+5. **Scout.** No joined campaign is worth making clips for, or the newest scout file is over
    2 days old: `/find-campaigns`. Read the top briefs, join the best one this page qualifies for
    (only if joining is pre-approved), write its `campaign.json`. Skip any campaign that wants a
    kind of page this one isn't, an application, a link in the bio, or proof of audience.
-5. **Nothing applies:** stop. An empty pass is fine.
+6. **Nothing applies:** stop. An empty pass is fine.
 
 ## 3. Stop rules
 

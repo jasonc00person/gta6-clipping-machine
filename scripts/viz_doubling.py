@@ -9,6 +9,8 @@ Settings:
   steps      how many times it is multiplied
   factor     multiplied by this each step (default 2)
   step_word  what a step is called on screen: "fold", "day" (default "step")
+  count_from the number the counter shows before the first step, when the start already counts:
+             1 for "a penny on day 1" (default 0: the counter appears with the first step)
   format     "length" (mm, cm, m, km), "money" ($) or "plain" (default "plain")
   first_line the small line shown before the first step, e.g. "one sheet of paper"
   marks      landmarks, each {"at": value in the base unit, "label": "Mount Everest", "emoji": "🏔"}
@@ -21,6 +23,7 @@ from __future__ import annotations
 import math
 import random
 
+from common import die
 from viz import (BG, FPS, INK, MUTED, PALETTE, Frame, Movie, ease, ease_out, fade, fit_size, lerp, mix,
                  num, overshoot, span, text_width)
 
@@ -48,19 +51,26 @@ def show(v: float, fmt: str) -> str:
 
 
 def render(spec: dict, movie: Movie):
+    if "start" not in spec or "steps" not in spec:
+        die("doubling needs start and steps")
     start, steps, factor = float(spec["start"]), int(spec["steps"]), float(spec.get("factor", 2))
+    if start <= 0 or steps < 1 or factor <= 0 or factor == 1:
+        die("doubling: start must be above 0, steps at least 1, and factor above 0 and not 1")
     fmt, word = spec.get("format", "plain"), spec.get("step_word", "step")
-    marks = sorted(spec.get("marks", []), key=lambda m: m["at"])
-    for m in marks:
-        m["level"] = math.log(m["at"] / start, factor)
+    # a landmark at or below the start is already behind: there is nothing to pass
+    marks = sorted((dict(m) for m in spec.get("marks", []) if m["at"] > start), key=lambda m: m["at"])
+    for m in marks:  # rounded, so a landmark at an exact step (log gives 29.000000000000004) lands on it
+        m["level"] = round(math.log(m["at"] / start, factor), 9)
+    count_from = int(spec.get("count_from", 0))
     paper = spec.get("color") == "paper"
     bar_color = PAPER if paper else PALETTE[int(spec.get("color", 3))]
     stars_level = math.log(spec["stars_from"] / start, factor) if spec.get("stars_from") else None
+    has_stars = stars_level is not None
     rng = random.Random(7)
     stars = [(rng.uniform(0, 1080), rng.uniform(0, 1920), rng.uniform(1.2, 3.4), rng.uniform(0.35, 1)) for _ in range(150)]
 
     # the timeline: each step moves for a moment, then rests; steps that pass a landmark rest longer
-    t, plan = 1.1, []
+    t, plan = 0.55, []   # the first step lands inside the first second: a still opening loses the viewer
     for k in range(1, steps + 1):
         move = lerp(0.42, 0.2, ease(span(k, 3, 14)))
         passed = [m for m in marks if k - 1 < m["level"] <= k]
@@ -97,11 +107,11 @@ def render(spec: dict, movie: Movie):
         flash = next((now - s["t1"] for s in reversed(done) if s["passed"]), 9.0)
         finished = now >= end_t
 
-        night = span(level, stars_level - 4, stars_level) if stars_level else span(level, 0, steps)
-        bg = mix((14, 30, 66), (4, 5, 12), night) if stars_level else mix(BG, (4, 5, 12), night)
+        night = span(level, stars_level - 4, stars_level) if has_stars else span(level, 0, steps)
+        bg = mix((14, 30, 66), (4, 5, 12), night) if has_stars else mix(BG, (4, 5, 12), night)
         f = Frame(bg)
 
-        if stars_level:
+        if has_stars:
             out = span(level, stars_level - 2, stars_level + 1)
             for sx, sy, r, a in stars:
                 y = (sy + cam * UNIT * 0.3) % 1920
@@ -114,7 +124,7 @@ def render(spec: dict, movie: Movie):
                 f.line([(60, y), (1020, y)], fade(INK, 0.07), 2)
 
         # the column
-        top = y_of(level)
+        top = y_of(level) + 90 * (1 - overshoot(span(now, 0, 0.4)))   # it rises into the first frames
         glow = 1 - span(since, 0, 0.35)
         f.rect(BAR[0] - 16, top - 16, BAR[1] + 16, VIEW[1] + 60, fade(bar_color, 0.14 + 0.1 * glow), radius=30)
         f.rect(BAR[0], top, BAR[1], VIEW[1] + 60, mix(bar_color, (255, 255, 255), 0.5 * glow), radius=14)
@@ -150,11 +160,11 @@ def render(spec: dict, movie: Movie):
         f.rect(0, VIEW[1], 1080, 1920, bg)
 
         # the counter and the number
-        pop = 1 + 0.16 * (1 - overshoot(span(since, 0, 0.28))) if k else 1.0
-        if k == 0:
-            f.text(spec.get("first_line", ""), 540, 500, 54, fade(MUTED, span(now, 0.15, 0.5)), "mm", "SemiBold")
+        pop = 1 + 0.16 * (1 - overshoot(span(since, 0, 0.28))) if k else lerp(0.6, 1, overshoot(span(now, 0, 0.35)))
+        if k == 0 and not count_from:
+            f.text(spec.get("first_line", ""), 540, 500, 54, fade(MUTED, span(now, 0.0, 0.2)), "mm", "SemiBold")
         else:
-            f.text(f"{word} {k}".upper(), 540, 500, 60, accent if finished else MUTED, "mm", "Bold")
+            f.text(f"{word} {k + count_from}".upper(), 540, 500, 60, accent if finished else MUTED, "mm", "Bold")
         value = show(start * factor ** k, fmt)
         f.text(value, 540, 632, round(fit_size(value, 156, 940, "Black") * pop), INK, "mm", "Black")
         if finished and spec.get("end_line"):
