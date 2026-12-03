@@ -27,9 +27,10 @@ If `work/originals/ideas.json` exists, start there. It is a bank of complete pla
 numbers were already checked against their sources, ranked best first. Take the best one with
 `"used": null` whose template the last two entries didn't use, do what its `note` says if it has
 one, copy it into `plan.json` without the bank's own fields (`rank`, `why`, `verified`, `facts`,
-`used`, `note`), set its `used` to today's date in the bank, and go to step 3. The bank's
-`template_notes` say what each template still draws badly. Under five unused ideas left: say so
-in the handoff.
+`used`, `note`) and go to step 3: its `verified` check stands in for step 2 unless the `note`
+asks for new numbers. Once its preview passes, set its `used` to today's date in the bank. If
+no unused idea fits, pick one the usual way below. The bank's `template_notes` say what each
+template still draws badly. Under five unused ideas left: say so in the handoff.
 
 A good idea is a question with an answer most people get wrong, where the answer can be *shown*:
 how big, how many, how fast, how long, which one wins. The hook asks it in a few casual words; the
